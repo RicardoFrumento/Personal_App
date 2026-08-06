@@ -9,6 +9,7 @@
   --accent: #5ec9a6;
   --accent-text: #06231a;
   --danger: #e2685b;
+  --warn: #e2b13c;
 
   --space-1: 4px;
   --space-2: 8px;
@@ -26,6 +27,18 @@
 
 * {
   box-sizing: border-box;
+}
+
+/* The `hidden` attribute must always win, even on elements that also carry a
+   class setting its own `display` (.stack, .card, .flex-row, ...) — an author
+   class rule otherwise beats the UA `[hidden] { display: none }` rule, so
+   toggling `.hidden` silently does nothing. This bit several module pages
+   that toggle `hidden` on `.stack`/`.card`/`.flex-row` containers (gym's tab
+   views, focus's running panel, report's custom range, settings' import
+   actions) — the old view never actually disappeared, it just sat stacked
+   underneath whatever rendered next. */
+[hidden] {
+  display: none !important;
 }
 
 html,
@@ -469,4 +482,100 @@ label {
   font-family: inherit;
   font-size: 14px;
   margin: 0;
+}
+
+/* Readiness / status chips (gym statistics) */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.chip::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.chip-ready {
+  color: var(--accent);
+}
+
+.chip-recovering {
+  color: var(--warn);
+}
+
+.chip-overdue {
+  color: var(--danger);
+}
+
+/* Horizontal bar list (muscle-group volume balance) */
+.bar-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+/* Weight progression line chart */
+.chart-wrap {
+  width: 100%;
+}
+
+.chart-svg {
+  display: block;
+  overflow: visible;
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chart-dot {
+  fill: var(--accent);
+}
+
+/* Star rating input/display (reading rating, gym session grade) */
+.star-btn {
+  font-size: 22px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-width: var(--tap);
+}
+
+/* Flag callouts (gym statistics: stalling exercises) */
+.flag-warn {
+  border-color: var(--warn);
 }

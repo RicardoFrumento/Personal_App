@@ -2,7 +2,6 @@ import { list } from '../../js/store.js';
 import { rangeForPreset, formatLocalDate } from '../../js/dates.js';
 
 export const EXERCISES_COL = 'gym-exercises';
-export const TEMPLATES_COL = 'gym-templates';
 export const SESSIONS_COL = 'gym-sessions';
 export const SETS_COL = 'gym-sets';
 
@@ -24,7 +23,8 @@ async function report(from, to) {
   const lines = [];
   for (const session of sessions) {
     const sessionSets = allSets.filter((s) => s.sessionId === session.id);
-    lines.push(`### ${formatLocalDate(session.ts)}`);
+    const gradeStr = session.grade ? ` ${'★'.repeat(session.grade)}` : '';
+    lines.push(`### ${formatLocalDate(session.ts)}${gradeStr}`);
     if (sessionSets.length === 0) {
       lines.push('_No sets logged._');
       continue;
