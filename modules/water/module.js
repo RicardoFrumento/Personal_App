@@ -2,7 +2,7 @@ import { list, getSettings } from '../../js/store.js';
 import { rangeForPreset, localDateKey } from '../../js/dates.js';
 
 const COL = 'water';
-export const DEFAULT_GOAL_ML = 2000;
+export const DEFAULT_GOAL_ML = 3500;
 
 export async function goalMl() {
   const settings = await getSettings();

@@ -21,7 +21,7 @@
     <div class="card">
       <h2>Preferences</h2>
       <label for="water-goal-input">Daily water goal (ml)</label>
-      <input id="water-goal-input" type="number" inputmode="numeric" placeholder="2000" />
+      <input id="water-goal-input" type="number" inputmode="numeric" placeholder="3500" />
       <label for="fx-rate-input">USD → BRL rate (optional, for an approximate combined expenses total)</label>
       <input id="fx-rate-input" type="number" inputmode="decimal" placeholder="e.g. 5.00" />
     </div>
@@ -63,7 +63,7 @@
     import { formatBytes, confirmDialog, showBanner } from './js/ui.js';
     import { localDateKey, nowISO } from './js/dates.js';
 
-    const DEFAULT_WATER_GOAL_ML = 2000;
+    const DEFAULT_WATER_GOAL_ML = 3500;
 
     await initStore();
 
