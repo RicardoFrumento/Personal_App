@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>French</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../icons/icon-180.png" />
+  <link rel="stylesheet" href="../../css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="../../index.html">← Home</a>
+      <h1>French</h1>
+    </div>
+    <div id="app-root" class="stack"></div>
+  </div>
+
+  <script type="module">
+    import { el } from '../../js/ui.js';
+    import { rangeForPreset } from '../../js/dates.js';
+    import { list, add, getMeta, setMeta } from '../../js/store.js';
+    import { COL, SESSION_SIZE, directionForBox, leitnerUpdate, remainingSessionSlots, selectSession, getCards } from './module.js';
+
+    let sentencesCache = null;
+    async function loadSentences() {
+      if (!sentencesCache) {
+        const res = await fetch('../../data/french.json');
+        sentencesCache = await res.json();
+      }
+      return sentencesCache;
+    }
+
+    // ---------- Speech synthesis ----------
+    // iOS ships French voices on-device — no network, no shipped audio. If
+    // none is present, audio controls stay hidden rather than failing
+    // silently on every reveal.
+    let frenchVoice = null;
+
+    function findFrenchVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = speechSynthesis.getVoices();
+      return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('fr')) || null;
+    }
+
+    function initVoices() {
+      return new Promise((resolve) => {
+        if (!('speechSynthesis' in window)) {
+          resolve();
+          return;
+        }
+        const found = findFrenchVoice();
+        if (found) {
+          frenchVoice = found;
+          resolve();
+          return;
+        }
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          frenchVoice = findFrenchVoice();
+          resolve();
+        };
+        speechSynthesis.addEventListener('voiceschanged', finish, { once: true });
+        setTimeout(finish, 1000);
+      });
+    }
+
+    function speakFrench(text) {
+      if (!frenchVoice) return;
+      speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.voice = frenchVoice;
+      utter.lang = 'fr-FR';
+      speechSynthesis.speak(utter);
+    }
+
+    // ---------- Session state ----------
+
+    let state = { phase: 'loading' };
+
+    async function isDailyCapReached() {
+      const { from, to } = rangeForPreset('today');
+      const reviewsToday = await list(COL, { from, to });
+      return reviewsToday.length >= SESSION_SIZE;
+    }
+
+    function cardMeta(sentenceId, cards) {
+      const existing = cards[sentenceId];
+      const box = existing ? existing.box : 1;
+      return { currentBox: box, direction: directionForBox(box) };
+    }
+
+    async function boot() {
+      await initVoices();
+      await startSession();
+    }
+
+    async function startSession() {
+      if (await isDailyCapReached()) {
+        state = { phase: 'daily-cap' };
+        render();
+        return;
+      }
+
+      const sentences = await loadSentences();
+      const cards = await getCards();
+      const { from, to } = rangeForPreset('today');
+      const reviewsToday = await list(COL, { from, to });
+      const remaining = remainingSessionSlots(reviewsToday.length);
+      const sessionIds = selectSession(sentences, cards, remaining);
+
+      if (sessionIds.length === 0) {
+        state = { phase: 'exhausted' };
+        render();
+        return;
+      }
+
+      const sentenceMap = new Map(sentences.map((s) => [s.id, s]));
+      const meta = cardMeta(sessionIds[0], cards);
+      state = {
+        phase: 'card',
+        sentenceMap,
+        cards,
+        sessionIds,
+        sessionIndex: 0,
+        revealed: false,
+        currentBox: meta.currentBox,
+        direction: meta.direction,
+      };
+      render();
+    }
+
+    function currentSentence() {
+      const id = state.sessionIds[state.sessionIndex];
+      return state.sentenceMap.get(id);
+    }
+
+    function reveal() {
+      state.revealed = true;
+      render();
+      speakFrench(currentSentence().fr);
+    }
+
+    async function grade(result) {
+      const sentence = currentSentence();
+      const { box, dueAt } = leitnerUpdate(state.currentBox, result);
+      const existing = state.cards[sentence.id];
+      const seen = (existing?.seen || 0) + 1;
+      const newCards = { ...state.cards, [sentence.id]: { box, dueAt, seen } };
+
+      await setMeta('frenchCards', newCards);
+      await add(COL, { sentenceId: sentence.id, box, direction: state.direction, result });
+
+      state.cards = newCards;
+
+      const nextIndex = state.sessionIndex + 1;
+      if (nextIndex >= state.sessionIds.length) {
+        if (await isDailyCapReached()) {
+          state = { phase: 'daily-cap' };
+          render();
+        } else {
+          await startSession();
+        }
+        return;
+      }
+
+      const meta = cardMeta(state.sessionIds[nextIndex], state.cards);
+      state.sessionIndex = nextIndex;
+      state.revealed = false;
+      state.currentBox = meta.currentBox;
+      state.direction = meta.direction;
+      render();
+    }
+
+    // ---------- Render ----------
+
+    function renderDailyCapCard() {
+      return el('div', { class: 'card' }, [
+        el('h2', {}, 'Done for today'),
+        el('p', { class: 'tile-today' }, "You've used today's cards. Come back tomorrow."),
+      ]);
+    }
+
+    function renderExhaustedCard() {
+      return el('div', { class: 'card' }, [
+        el('h2', {}, 'Nothing due'),
+        el('p', { class: 'tile-today' }, "Every sentence has been introduced and nothing is due yet. Check back later."),
+      ]);
+    }
+
+    function render() {
+      const root = document.getElementById('app-root');
+      root.innerHTML = '';
+
+      if (state.phase === 'daily-cap') {
+        root.append(renderDailyCapCard());
+        return;
+      }
+      if (state.phase === 'exhausted') {
+        root.append(renderExhaustedCard());
+        return;
+      }
+      if (state.phase !== 'card') return;
+
+      const sentence = currentSentence();
+      root.append(el('p', { class: 'tile-today' }, `Card ${state.sessionIndex + 1} of ${state.sessionIds.length}`));
+
+      const frontText = state.direction === 'recognition' ? sentence.fr : sentence.pt;
+      const backText = state.direction === 'recognition' ? sentence.pt : sentence.fr;
+
+      const cardChildren = [el('div', { class: 'sentence-text' }, frontText)];
+
+      if (state.revealed) {
+        cardChildren.push(el('div', { class: 'sentence-text-secondary' }, backText));
+        if (frenchVoice) {
+          cardChildren.push(
+            el('button', {
+              class: 'speaker-btn',
+              onclick: (e) => {
+                e.stopPropagation();
+                speakFrench(sentence.fr);
+              },
+            }, '🔊 Replay')
+          );
+        }
+      } else {
+        cardChildren.push(el('p', { class: 'reveal-hint' }, 'Tap to reveal'));
+      }
+
+      const cardEl = el('div', {
+        class: 'sentence-card',
+        onclick: state.revealed ? null : reveal,
+      }, cardChildren);
+      root.append(cardEl);
+
+      if (state.revealed) {
+        root.append(
+          el('div', { class: 'grade-row' }, [
+            el('button', { class: 'btn-danger', onclick: () => grade('again') }, 'Again'),
+            el('button', { class: 'btn-primary', onclick: () => grade('good') }, 'Good'),
+          ])
+        );
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>

@@ -10,7 +10,8 @@ import expenses from '../modules/expenses/module.js';
 import focus from '../modules/focus/module.js';
 import gym from '../modules/gym/module.js';
 import chess from '../modules/chess/module.js';
+import french from '../modules/french/module.js';
 
-const modules = [shopping, water, reading, journal, expenses, focus, gym, chess];
+const modules = [shopping, water, reading, journal, expenses, focus, gym, chess, french];
 
 export default modules;
