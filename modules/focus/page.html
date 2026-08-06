@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Focus</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../icons/icon-180.png" />
+  <link rel="stylesheet" href="../../css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="../../index.html">← Home</a>
+      <h1>Focus</h1>
+    </div>
+
+    <div class="card" id="idle-panel">
+      <div class="quick-row">
+        <button data-work="25" data-rest="5">25 / 5</button>
+        <button data-work="50" data-rest="10">50 / 10</button>
+        <button id="custom-toggle">Custom</button>
+      </div>
+      <div id="custom-panel" hidden>
+        <div class="field-row">
+          <input id="custom-work" type="number" inputmode="numeric" placeholder="Work min" />
+          <input id="custom-rest" type="number" inputmode="numeric" placeholder="Rest min" />
+        </div>
+        <button id="custom-start-btn" class="btn-primary btn-block">Start custom</button>
+      </div>
+      <input id="tag-input" type="text" placeholder="Tag (optional)" />
+    </div>
+
+    <div class="card timer-card" id="running-panel" hidden>
+      <div class="stat-label" id="phase-label">Focus</div>
+      <div class="timer-value" id="time-value">0:00</div>
+      <button id="stop-btn" class="btn-danger btn-block">Stop</button>
+    </div>
+
+    <div>
+      <h2>Today</h2>
+      <div id="history" class="list"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { createTimer, formatDuration } from '../../js/timer.js';
+    import { add, list } from '../../js/store.js';
+    import { el } from '../../js/ui.js';
+    import { rangeForPreset, formatLocalTime } from '../../js/dates.js';
+
+    const COL = 'focus';
+    const SESSION_KEY = 'focus-session';
+
+    function readSession() {
+      try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function writeSession(session) {
+      if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      else localStorage.removeItem(SESSION_KEY);
+    }
+
+    const idlePanel = document.getElementById('idle-panel');
+    const runningPanel = document.getElementById('running-panel');
+    const phaseLabel = document.getElementById('phase-label');
+    const timeValue = document.getElementById('time-value');
+
+    function showIdle() {
+      idlePanel.hidden = false;
+      runningPanel.hidden = true;
+    }
+
+    function showRunning(phase) {
+      idlePanel.hidden = true;
+      runningPanel.hidden = false;
+      phaseLabel.textContent = phase === 'work' ? 'Focus' : 'Rest';
+    }
+
+    const workTimer = createTimer('focus-work', {
+      onTick: (ms) => {
+        timeValue.textContent = formatDuration(ms);
+      },
+      onComplete: async () => {
+        const session = readSession();
+        if (session) {
+          await add(COL, { durationMin: session.workMin, tag: session.tag });
+        }
+        renderHistory();
+        if (session && session.restMin > 0) {
+          restTimer.start(session.restMin * 60 * 1000);
+          showRunning('rest');
+        } else {
+          writeSession(null);
+          showIdle();
+        }
+      },
+    });
+
+    const restTimer = createTimer('focus-rest', {
+      onTick: (ms) => {
+        timeValue.textContent = formatDuration(ms);
+      },
+      onComplete: () => {
+        writeSession(null);
+        showIdle();
+      },
+    });
+
+    document.querySelectorAll('.quick-row [data-work]').forEach((btn) => {
+      btn.addEventListener('click', () => startSession(Number(btn.dataset.work), Number(btn.dataset.rest)));
+    });
+
+    document.getElementById('custom-toggle').addEventListener('click', () => {
+      document.getElementById('custom-panel').hidden = false;
+    });
+
+    document.getElementById('custom-start-btn').addEventListener('click', () => {
+      const work = Number(document.getElementById('custom-work').value);
+      const rest = Number(document.getElementById('custom-rest').value);
+      if (work > 0) startSession(work, rest || 0);
+    });
+
+    function startSession(workMin, restMin) {
+      const tag = document.getElementById('tag-input').value.trim() || undefined;
+      writeSession({ workMin, restMin, tag });
+      workTimer.start(workMin * 60 * 1000);
+      showRunning('work');
+    }
+
+    document.getElementById('stop-btn').addEventListener('click', () => {
+      workTimer.stop();
+      restTimer.stop();
+      writeSession(null);
+      showIdle();
+    });
+
+    async function renderHistory() {
+      const { from, to } = rangeForPreset('today');
+      const sessions = (await list(COL, { from, to })).slice().reverse();
+      const historyEl = document.getElementById('history');
+      historyEl.innerHTML = '';
+      if (sessions.length === 0) {
+        historyEl.append(el('p', { class: 'empty-state' }, 'No sessions today.'));
+        return;
+      }
+      for (const s of sessions) {
+        historyEl.append(
+          el('div', { class: 'list-item' }, [
+            el('div', { class: 'list-item-main' }, [
+              el('span', { class: 'list-item-title' }, `${s.durationMin}m${s.tag ? ` — ${s.tag}` : ''}`),
+              el('span', { class: 'list-item-meta' }, formatLocalTime(s.ts)),
+            ]),
+          ])
+        );
+      }
+    }
+
+    function init() {
+      if (workTimer.isRunning()) {
+        showRunning('work');
+        workTimer.resume();
+      } else if (restTimer.isRunning()) {
+        showRunning('rest');
+        restTimer.resume();
+      } else {
+        showIdle();
+      }
+      renderHistory();
+    }
+
+    init();
+  </script>
+</body>
+</html>

@@ -1,17 +1,19 @@
 // Cache-first app shell. Bump CACHE_VERSION whenever a shell file changes.
-const CACHE_VERSION = 'v4';
+const CACHE_VERSION = 'v5';
 const CACHE_NAME = `personal-app-${CACHE_VERSION}`;
 
 const APP_SHELL = [
   './',
   './index.html',
   './settings.html',
+  './report.html',
   './manifest.json',
   './css/app.css',
   './js/store.js',
   './js/dates.js',
   './js/registry.js',
   './js/ui.js',
+  './js/timer.js',
   './js/vendor/idb-keyval.js',
   './icons/icon-180.png',
   './icons/icon-192.png',
@@ -26,6 +28,16 @@ const APP_SHELL = [
   './modules/journal/module.js',
   './modules/expenses/page.html',
   './modules/expenses/module.js',
+  './modules/focus/page.html',
+  './modules/focus/module.js',
+  './modules/gym/page.html',
+  './modules/gym/module.js',
+  './modules/hours/page.html',
+  './modules/hours/module.js',
+  './modules/bills/page.html',
+  './modules/bills/module.js',
+  './modules/chess/page.html',
+  './modules/chess/module.js',
 ];
 
 self.addEventListener('install', (event) => {

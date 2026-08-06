@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Gym</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../icons/icon-180.png" />
+  <link rel="stylesheet" href="../../css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="../../index.html">← Home</a>
+      <h1>Gym</h1>
+    </div>
+
+    <div class="tabs" id="nav-tabs">
+      <button class="tab" data-hash="#session">Session</button>
+      <button class="tab" data-hash="#library">Library</button>
+      <button class="tab" data-hash="#templates">Templates</button>
+      <button class="tab" data-hash="#history">History</button>
+    </div>
+
+    <div id="view-session" class="stack"></div>
+    <div id="view-library" class="stack" hidden></div>
+    <div id="view-templates" class="stack" hidden></div>
+    <div id="view-history" class="stack" hidden></div>
+  </div>
+
+  <script type="module">
+    import { list, add, update, remove } from '../../js/store.js';
+    import { EXERCISES_COL, TEMPLATES_COL, SESSIONS_COL, SETS_COL } from './module.js';
+    import { el } from '../../js/ui.js';
+    import { formatLocalDate, nowISO } from '../../js/dates.js';
+    import { createTimer, formatDuration } from '../../js/timer.js';
+
+    const REST_MS = 90 * 1000;
+    let restBarEl = null;
+    let restTimeEl = null;
+
+    const restTimer = createTimer('gym-rest', {
+      onTick: (ms) => {
+        if (restTimeEl) restTimeEl.textContent = formatDuration(ms);
+      },
+      onComplete: () => {
+        if (restBarEl) restBarEl.hidden = true;
+      },
+    });
+
+    function renderRestBar() {
+      const timeEl = el('span', { class: 'row-value' }, '0:00');
+      const skipBtn = el('button', {
+        class: 'icon-btn',
+        onclick: () => {
+          restTimer.stop();
+          if (restBarEl) restBarEl.hidden = true;
+        },
+      }, 'Skip');
+      const bar = el('div', { class: 'card' }, [
+        el('div', { class: 'row' }, [el('span', { class: 'row-label' }, 'Rest'), timeEl, skipBtn]),
+      ]);
+      bar.hidden = !restTimer.isRunning();
+      restBarEl = bar;
+      restTimeEl = timeEl;
+      return bar;
+    }
+
+    // ---------- Router ----------
+
+    function currentHash() {
+      const h = location.hash;
+      return ['#session', '#library', '#templates', '#history'].includes(h) ? h : '#session';
+    }
+
+    function route() {
+      const hash = currentHash();
+      document.querySelectorAll('#nav-tabs .tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.hash === hash);
+      });
+      document.getElementById('view-session').hidden = hash !== '#session';
+      document.getElementById('view-library').hidden = hash !== '#library';
+      document.getElementById('view-templates').hidden = hash !== '#templates';
+      document.getElementById('view-history').hidden = hash !== '#history';
+      if (hash === '#session') renderSession();
+      else if (hash === '#library') renderLibrary();
+      else if (hash === '#templates') renderTemplates();
+      else if (hash === '#history') renderHistory();
+    }
+
+    window.addEventListener('hashchange', route);
+    document.querySelectorAll('#nav-tabs .tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        location.hash = btn.dataset.hash;
+      });
+    });
+
+    // ---------- Library ----------
+
+    let libraryExpandedId = null;
+
+    async function renderLibrary() {
+      const container = document.getElementById('view-library');
+      container.innerHTML = '';
+      const exercises = (await list(EXERCISES_COL)).slice().sort((a, b) => a.name.localeCompare(b.name));
+
+      const listEl = el('div', { class: 'list' });
+      if (exercises.length === 0) {
+        listEl.append(el('p', { class: 'empty-state' }, 'No exercises yet.'));
+      }
+      for (const ex of exercises) listEl.append(renderExerciseRow(ex));
+      container.append(listEl, renderAddExerciseForm());
+    }
+
+    function renderExerciseRow(ex) {
+      const header = el('div', {
+        class: 'list-item',
+        onclick: () => {
+          libraryExpandedId = libraryExpandedId === ex.id ? null : ex.id;
+          renderLibrary();
+        },
+      }, [
+        el('div', { class: 'list-item-main' }, [
+          el('span', { class: 'list-item-title' }, ex.name),
+          el('span', { class: 'list-item-meta' }, ex.muscleGroup || ''),
+        ]),
+      ]);
+      if (libraryExpandedId !== ex.id) return header;
+
+      const nameInput = el('input', { type: 'text', placeholder: 'Name' });
+      nameInput.value = ex.name;
+      const muscleInput = el('input', { type: 'text', placeholder: 'Muscle group' });
+      muscleInput.value = ex.muscleGroup || '';
+      const notesInput = el('textarea', { placeholder: 'Notes' });
+      notesInput.value = ex.notes || '';
+
+      const saveBtn = el('button', {
+        class: 'btn-primary btn-block',
+        onclick: async () => {
+          const name = nameInput.value.trim();
+          if (!name) return;
+          await update(EXERCISES_COL, ex.id, {
+            name,
+            muscleGroup: muscleInput.value.trim() || undefined,
+            notes: notesInput.value.trim() || undefined,
+          });
+          libraryExpandedId = null;
+          renderLibrary();
+        },
+      }, 'Save');
+
+      const deleteBtn = el('button', {
+        class: 'btn-danger btn-block',
+        onclick: async () => {
+          await remove(EXERCISES_COL, ex.id);
+          libraryExpandedId = null;
+          renderLibrary();
+        },
+      }, 'Delete');
+
+      const panel = el('div', { class: 'card' }, [nameInput, muscleInput, notesInput, saveBtn, deleteBtn]);
+      return el('div', { class: 'stack' }, [header, panel]);
+    }
+
+    function renderAddExerciseForm() {
+      const nameInput = el('input', { type: 'text', placeholder: 'Exercise name' });
+      const muscleInput = el('input', { type: 'text', placeholder: 'Muscle group (optional)' });
+      const addBtn = el('button', {
+        class: 'btn-primary btn-block',
+        onclick: async () => {
+          const name = nameInput.value.trim();
+          if (!name) return;
+          await add(EXERCISES_COL, { name, muscleGroup: muscleInput.value.trim() || undefined });
+          nameInput.value = '';
+          muscleInput.value = '';
+          renderLibrary();
+        },
+      }, 'Add exercise');
+      return el('div', { class: 'card' }, [nameInput, muscleInput, addBtn]);
+    }
+
+    // ---------- Templates ----------
+
+    let templatesExpandedId = null;
+    let templateDraftExercises = [];
+
+    async function renderTemplates() {
+      const container = document.getElementById('view-templates');
+      container.innerHTML = '';
+      const templates = (await list(TEMPLATES_COL)).slice().sort((a, b) => a.name.localeCompare(b.name));
+      const exercises = await list(EXERCISES_COL);
+      const exerciseName = (id) => exercises.find((e) => e.id === id)?.name || 'Unknown';
+
+      const listEl = el('div', { class: 'list' });
+      if (templates.length === 0) listEl.append(el('p', { class: 'empty-state' }, 'No templates yet.'));
+      for (const t of templates) listEl.append(renderTemplateRow(t, exerciseName));
+      container.append(listEl, renderAddTemplateForm(exercises));
+    }
+
+    function renderTemplateRow(t, exerciseName) {
+      const header = el('div', {
+        class: 'list-item',
+        onclick: () => {
+          templatesExpandedId = templatesExpandedId === t.id ? null : t.id;
+          renderTemplates();
+        },
+      }, [
+        el('div', { class: 'list-item-main' }, [
+          el('span', { class: 'list-item-title' }, t.name),
+          el('span', { class: 'list-item-meta' }, `${t.exercises.length} exercises`),
+        ]),
+      ]);
+      if (templatesExpandedId !== t.id) return header;
+
+      const exList = el('div', { class: 'card' }, t.exercises.map((te) => el('div', { class: 'row' }, [
+        el('span', { class: 'row-label' }, exerciseName(te.exerciseId)),
+        el('span', { class: 'row-value' }, `${te.targetSets} sets`),
+      ])));
+      const deleteBtn = el('button', {
+        class: 'btn-danger btn-block',
+        onclick: async () => {
+          await remove(TEMPLATES_COL, t.id);
+          templatesExpandedId = null;
+          renderTemplates();
+        },
+      }, 'Delete template');
+      return el('div', { class: 'stack' }, [header, exList, deleteBtn]);
+    }
+
+    function renderAddTemplateForm(exercises) {
+      const nameInput = el('input', { type: 'text', placeholder: 'Template name' });
+      const exerciseSelect = el('select', {}, [
+        el('option', { value: '' }, 'Add exercise…'),
+        ...exercises.map((e) => el('option', { value: e.id }, e.name)),
+      ]);
+      const setsInput = el('input', { type: 'number', inputmode: 'numeric', placeholder: 'Sets', class: 'field-narrow' });
+      const draftListEl = el('div', { class: 'list' });
+
+      function renderDraftList() {
+        draftListEl.innerHTML = '';
+        for (const item of templateDraftExercises) {
+          const name = exercises.find((e) => e.id === item.exerciseId)?.name || 'Unknown';
+          draftListEl.append(
+            el('div', { class: 'list-item' }, [
+              el('div', { class: 'list-item-main' }, [el('span', { class: 'list-item-title' }, `${name} — ${item.targetSets} sets`)]),
+              el('button', {
+                class: 'icon-btn',
+                onclick: () => {
+                  templateDraftExercises = templateDraftExercises.filter((i) => i !== item);
+                  renderDraftList();
+                },
+              }, '✕'),
+            ])
+          );
+        }
+      }
+      renderDraftList();
+
+      const addExerciseBtn = el('button', {
+        class: 'btn-block',
+        onclick: () => {
+          const exerciseId = exerciseSelect.value;
+          const targetSets = Number(setsInput.value) || 3;
+          if (!exerciseId) return;
+          templateDraftExercises = [...templateDraftExercises, { exerciseId, targetSets }];
+          setsInput.value = '';
+          renderDraftList();
+        },
+      }, 'Add to template');
+
+      const saveBtn = el('button', {
+        class: 'btn-primary btn-block',
+        onclick: async () => {
+          const name = nameInput.value.trim();
+          if (!name || templateDraftExercises.length === 0) return;
+          await add(TEMPLATES_COL, { name, exercises: templateDraftExercises });
+          nameInput.value = '';
+          templateDraftExercises = [];
+          renderTemplates();
+        },
+      }, 'Save template');
+
+      return el('div', { class: 'card' }, [
+        nameInput,
+        el('div', { class: 'field-row' }, [exerciseSelect, setsInput]),
+        addExerciseBtn,
+        draftListEl,
+        saveBtn,
+      ]);
+    }
+
+    // ---------- Session ----------
+
+    let selectedExerciseId = null;
+
+    async function findActiveSession() {
+      const sessions = await list(SESSIONS_COL);
+      return sessions.find((s) => !s.endedAt) || null;
+    }
+
+    function lastPerformance(exerciseId, currentSessionId, allSets) {
+      const past = allSets
+        .filter((s) => s.exerciseId === exerciseId && s.sessionId !== currentSessionId)
+        .sort((a, b) => b.ts.localeCompare(a.ts));
+      return past[0] || null;
+    }
+
+    async function renderSession() {
+      const container = document.getElementById('view-session');
+      container.innerHTML = '';
+
+      const session = await findActiveSession();
+      if (!session) {
+        container.append(await renderStartSessionPanel());
+        return;
+      }
+
+      const [templates, exercises, allSets] = await Promise.all([list(TEMPLATES_COL), list(EXERCISES_COL), list(SETS_COL)]);
+      const template = session.templateId ? templates.find((t) => t.id === session.templateId) : null;
+      const sessionSets = allSets.filter((s) => s.sessionId === session.id);
+
+      const templateExerciseIds = template ? template.exercises.map((te) => te.exerciseId) : [];
+      const adhocIds = [...new Set(sessionSets.map((s) => s.exerciseId))].filter((id) => !templateExerciseIds.includes(id));
+      const orderedIds = [...templateExerciseIds, ...adhocIds];
+      if (selectedExerciseId && !orderedIds.includes(selectedExerciseId)) orderedIds.push(selectedExerciseId);
+
+      const exerciseName = (id) => exercises.find((e) => e.id === id)?.name || 'Unknown';
+      const targetSetsFor = (id) => template?.exercises.find((te) => te.exerciseId === id)?.targetSets;
+
+      container.append(renderRestBar());
+
+      const exList = el('div', { class: 'list' });
+      if (orderedIds.length === 0) {
+        exList.append(el('p', { class: 'empty-state' }, 'No exercises yet — add one below.'));
+      }
+      for (const exId of orderedIds) {
+        const loggedCount = sessionSets.filter((s) => s.exerciseId === exId).length;
+        const target = targetSetsFor(exId);
+        const metaText = target ? `${loggedCount} / ${target} sets` : `${loggedCount} sets`;
+        exList.append(
+          el('div', {
+            class: 'list-item',
+            onclick: () => {
+              selectedExerciseId = selectedExerciseId === exId ? null : exId;
+              renderSession();
+            },
+          }, [
+            el('div', { class: 'list-item-main' }, [
+              el('span', { class: 'list-item-title' }, exerciseName(exId)),
+              el('span', { class: 'list-item-meta' }, metaText),
+            ]),
+          ])
+        );
+        if (selectedExerciseId === exId) {
+          exList.append(renderExerciseLogger(session, exId, sessionSets, allSets));
+        }
+      }
+      container.append(exList);
+      container.append(renderAddAdhocExercise(exercises, orderedIds));
+      container.append(
+        el('button', {
+          class: 'btn-danger btn-block',
+          onclick: async () => {
+            await update(SESSIONS_COL, session.id, { endedAt: nowISO() });
+            selectedExerciseId = null;
+            renderSession();
+          },
+        }, 'End session')
+      );
+    }
+
+    function renderExerciseLogger(session, exId, sessionSets, allSets) {
+      const last = lastPerformance(exId, session.id, allSets);
+      const weightInput = el('input', { type: 'number', inputmode: 'decimal', placeholder: 'Weight' });
+      const unitSelect = el('select', {}, [el('option', { value: 'kg' }, 'kg'), el('option', { value: 'lb' }, 'lb')]);
+      const repsInput = el('input', { type: 'number', inputmode: 'numeric', placeholder: 'Reps' });
+
+      const logBtn = el('button', {
+        class: 'btn-primary btn-block',
+        onclick: async () => {
+          const weight = Number(weightInput.value);
+          const reps = Number(repsInput.value);
+          if (!weight || !reps) return;
+          await add(SETS_COL, { sessionId: session.id, exerciseId: exId, weight, unit: unitSelect.value, reps });
+          restTimer.start(REST_MS);
+          renderSession();
+        },
+      }, 'Log set');
+
+      const thisExerciseSets = sessionSets.filter((s) => s.exerciseId === exId);
+      const setsListEl = el('div', { class: 'list' }, thisExerciseSets.map((s) =>
+        el('div', { class: 'list-item' }, [
+          el('div', { class: 'list-item-main' }, [el('span', { class: 'list-item-title' }, `${s.weight}${s.unit} × ${s.reps}`)]),
+          el('button', {
+            class: 'icon-btn',
+            onclick: async () => {
+              await remove(SETS_COL, s.id);
+              renderSession();
+            },
+          }, '✕'),
+        ])
+      ));
+
+      return el('div', { class: 'card' }, [
+        last ? el('p', { class: 'tile-today' }, `Last time: ${last.weight}${last.unit} × ${last.reps} (${formatLocalDate(last.ts)})`) : null,
+        el('div', { class: 'field-row' }, [weightInput, unitSelect, repsInput]),
+        logBtn,
+        setsListEl,
+      ]);
+    }
+
+    function renderAddAdhocExercise(exercises, excludeIds) {
+      const available = exercises.filter((e) => !excludeIds.includes(e.id));
+      if (available.length === 0) return el('div', {});
+      const select = el('select', {}, [
+        el('option', { value: '' }, 'Add exercise…'),
+        ...available.map((e) => el('option', { value: e.id }, e.name)),
+      ]);
+      const addBtn = el('button', {
+        class: 'btn-block',
+        onclick: () => {
+          if (!select.value) return;
+          selectedExerciseId = select.value;
+          renderSession();
+        },
+      }, 'Add to session');
+      return el('div', { class: 'field-row' }, [select, addBtn]);
+    }
+
+    async function renderStartSessionPanel() {
+      const templates = await list(TEMPLATES_COL);
+      const card = el('div', { class: 'card' }, [el('h2', {}, 'Start a session')]);
+      for (const t of templates) {
+        card.append(
+          el('button', {
+            class: 'btn-block',
+            onclick: async () => {
+              await add(SESSIONS_COL, { templateId: t.id });
+              renderSession();
+            },
+          }, `Start: ${t.name}`)
+        );
+      }
+      card.append(
+        el('button', {
+          class: 'btn-primary btn-block',
+          onclick: async () => {
+            await add(SESSIONS_COL, {});
+            renderSession();
+          },
+        }, 'Start empty session')
+      );
+      return card;
+    }
+
+    // ---------- History ----------
+
+    let historyExpandedId = null;
+
+    function volumeByUnit(sets) {
+      const totals = {};
+      for (const s of sets) totals[s.unit] = (totals[s.unit] || 0) + s.weight * s.reps;
+      return totals;
+    }
+
+    async function renderHistory() {
+      const container = document.getElementById('view-history');
+      container.innerHTML = '';
+
+      const [sessions, allSets, exercises] = await Promise.all([list(SESSIONS_COL), list(SETS_COL), list(EXERCISES_COL)]);
+      const exerciseName = (id) => exercises.find((e) => e.id === id)?.name || 'Unknown';
+
+      const prMap = new Map();
+      for (const s of allSets) {
+        const key = `${s.exerciseId}|${s.unit}`;
+        const current = prMap.get(key);
+        if (!current || s.weight > current.weight) prMap.set(key, s);
+      }
+      const prCard = el('div', { class: 'card' }, [el('h2', {}, 'Personal records')]);
+      if (prMap.size === 0) {
+        prCard.append(el('p', { class: 'empty-state' }, 'No sets logged yet.'));
+      } else {
+        for (const [, s] of [...prMap].sort((a, b) => exerciseName(a[1].exerciseId).localeCompare(exerciseName(b[1].exerciseId)))) {
+          prCard.append(
+            el('div', { class: 'row' }, [
+              el('span', { class: 'row-label' }, exerciseName(s.exerciseId)),
+              el('span', { class: 'row-value' }, `${s.weight}${s.unit} × ${s.reps}`),
+            ])
+          );
+        }
+      }
+      container.append(prCard);
+
+      const sorted = sessions.slice().sort((a, b) => b.ts.localeCompare(a.ts));
+      const listEl = el('div', { class: 'list' });
+      if (sorted.length === 0) listEl.append(el('p', { class: 'empty-state' }, 'No sessions yet.'));
+      for (const session of sorted) {
+        const sessionSets = allSets.filter((s) => s.sessionId === session.id);
+        const totals = volumeByUnit(sessionSets);
+        const volStr = Object.entries(totals).map(([unit, v]) => `${v}${unit}`).join(' · ') || '0';
+        listEl.append(
+          el('div', {
+            class: 'list-item',
+            onclick: () => {
+              historyExpandedId = historyExpandedId === session.id ? null : session.id;
+              renderHistory();
+            },
+          }, [
+            el('div', { class: 'list-item-main' }, [
+              el('span', { class: 'list-item-title' }, formatLocalDate(session.ts)),
+              el('span', { class: 'list-item-meta' }, `${sessionSets.length} sets · vol ${volStr}`),
+            ]),
+          ])
+        );
+        if (historyExpandedId === session.id) {
+          listEl.append(
+            el('div', { class: 'card' }, sessionSets.map((s) =>
+              el('div', { class: 'row' }, [
+                el('span', { class: 'row-label' }, exerciseName(s.exerciseId)),
+                el('span', { class: 'row-value' }, `${s.weight}${s.unit} × ${s.reps}`),
+              ])
+            ))
+          );
+        }
+      }
+      container.append(listEl);
+    }
+
+    // ---------- Init ----------
+
+    restTimer.resume();
+    route();
+  </script>
+</body>
+</html>

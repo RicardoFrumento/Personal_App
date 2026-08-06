@@ -452,3 +452,21 @@ label {
   flex-direction: column;
   gap: var(--space-2);
 }
+
+.timer-card {
+  text-align: center;
+}
+
+.timer-value {
+  font-size: 48px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-output {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 14px;
+  margin: 0;
+}

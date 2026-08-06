@@ -7,7 +7,12 @@ import water from '../modules/water/module.js';
 import reading from '../modules/reading/module.js';
 import journal from '../modules/journal/module.js';
 import expenses from '../modules/expenses/module.js';
+import focus from '../modules/focus/module.js';
+import gym from '../modules/gym/module.js';
+import hours from '../modules/hours/module.js';
+import bills from '../modules/bills/module.js';
+import chess from '../modules/chess/module.js';
 
-const modules = [shopping, water, reading, journal, expenses];
+const modules = [shopping, water, reading, journal, expenses, focus, gym, hours, bills, chess];
 
 export default modules;

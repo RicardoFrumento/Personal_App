@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Report</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="./index.html">← Home</a>
+      <h1>Report</h1>
+    </div>
+
+    <div class="card">
+      <div class="tabs" id="preset-tabs">
+        <button class="tab" data-preset="today">Today</button>
+        <button class="tab" data-preset="7d">7 days</button>
+        <button class="tab" data-preset="30d">30 days</button>
+        <button class="tab" data-preset="month">Month</button>
+      </div>
+      <button id="custom-toggle">Custom range</button>
+      <div class="field-row" id="custom-range" hidden>
+        <input id="custom-from" type="date" />
+        <input id="custom-to" type="date" />
+      </div>
+    </div>
+
+    <div class="card">
+      <pre id="report-output" class="report-output"></pre>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="quick-row">
+        <button id="share-btn" hidden>Share</button>
+        <button id="copy-btn">Copy</button>
+        <button id="download-btn" class="btn-primary">Download</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import modules from './js/registry.js';
+    import { rangeForPreset, localDateKey, nowISO } from './js/dates.js';
+
+    let preset = 'today';
+    let customFrom = '';
+    let customTo = '';
+    let currentReport = '';
+
+    function activeRange() {
+      if (preset === 'custom') {
+        if (!customFrom || !customTo) return null;
+        return rangeForPreset('custom', customFrom, customTo);
+      }
+      return rangeForPreset(preset);
+    }
+
+    async function renderReport() {
+      const outputEl = document.getElementById('report-output');
+      const range = activeRange();
+      if (!range) {
+        currentReport = '';
+        outputEl.textContent = 'Pick a custom date range.';
+        return;
+      }
+      const sections = [];
+      for (const mod of modules) {
+        const section = await mod.report(range.from, range.to);
+        if (section) sections.push(section);
+      }
+      currentReport = sections.join('\n');
+      outputEl.textContent = currentReport || 'Nothing to report for this range.';
+    }
+
+    function setPreset(p) {
+      preset = p;
+      document.querySelectorAll('#preset-tabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.preset === p));
+      document.getElementById('custom-range').hidden = true;
+      renderReport();
+    }
+
+    document.querySelectorAll('#preset-tabs .tab').forEach((btn) => {
+      btn.addEventListener('click', () => setPreset(btn.dataset.preset));
+    });
+
+    document.getElementById('custom-toggle').addEventListener('click', () => {
+      preset = 'custom';
+      document.querySelectorAll('#preset-tabs .tab').forEach((b) => b.classList.remove('active'));
+      document.getElementById('custom-range').hidden = false;
+      renderReport();
+    });
+
+    document.getElementById('custom-from').addEventListener('change', (e) => {
+      customFrom = e.target.value;
+      renderReport();
+    });
+    document.getElementById('custom-to').addEventListener('change', (e) => {
+      customTo = e.target.value;
+      renderReport();
+    });
+
+    document.getElementById('copy-btn').addEventListener('click', async () => {
+      if (!currentReport) return;
+      await navigator.clipboard.writeText(currentReport);
+    });
+
+    document.getElementById('download-btn').addEventListener('click', () => {
+      if (!currentReport) return;
+      const blob = new Blob([currentReport], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `report-${localDateKey(nowISO())}.md`;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    const shareBtn = document.getElementById('share-btn');
+    if (navigator.share) {
+      shareBtn.hidden = false;
+      shareBtn.addEventListener('click', async () => {
+        if (!currentReport) return;
+        try {
+          await navigator.share({ text: currentReport, title: 'Report' });
+        } catch (err) {
+          // user cancelled share sheet — nothing to do
+        }
+      });
+    }
+
+    setPreset('today');
+  </script>
+</body>
+</html>

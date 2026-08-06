@@ -59,6 +59,14 @@ export function isSameLocalDay(isoA, isoB) {
   return localDateKey(isoA) === localDateKey(isoB);
 }
 
+// Parse a "YYYY-MM-DD" string (e.g. from <input type="date">) as a local
+// calendar date. `new Date(str)` parses that format as UTC, which shifts
+// the calendar day for any timezone west of UTC — avoid it everywhere else.
+export function parseLocalDateInput(value) {
+  const [y, m, d] = value.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
 // { from, to } as ISO UTC strings spanning the given local-day range,
 // suitable for passing to store.list(col, { from, to }).
 export function rangeToISO(fromLocalDate, toLocalDate) {
@@ -80,7 +88,7 @@ export function rangeForPreset(preset, customFrom, customTo) {
     case 'month':
       return rangeToISO(startOfLocalMonth(today), today);
     case 'custom':
-      return rangeToISO(new Date(customFrom), new Date(customTo));
+      return rangeToISO(parseLocalDateInput(customFrom), parseLocalDateInput(customTo));
     default:
       throw new Error(`Unknown date range preset: ${preset}`);
   }
