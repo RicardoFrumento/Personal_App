@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Expenses</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../icons/icon-180.png" />
+  <link rel="stylesheet" href="../../css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="../../index.html">← Home</a>
+      <h1>Expenses</h1>
+    </div>
+
+    <div class="row">
+      <button id="prev-month" class="icon-btn" aria-label="Previous month">←</button>
+      <span id="month-label"></span>
+      <button id="next-month" class="icon-btn" aria-label="Next month">→</button>
+    </div>
+
+    <div class="stat-row" id="totals-row"></div>
+    <div id="combined-row"></div>
+    <div id="breakdown" class="stack"></div>
+
+    <div>
+      <h2>Transactions</h2>
+      <div id="list" class="list"></div>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="card">
+        <div class="field-row">
+          <input id="amount-input" type="number" inputmode="decimal" placeholder="Amount" />
+          <select id="currency-select">
+            <option value="BRL">BRL</option>
+            <option value="USD">USD</option>
+          </select>
+        </div>
+        <input id="category-input" type="text" placeholder="Category (optional)" />
+        <input id="note-input" type="text" placeholder="Note (optional)" />
+        <button id="add-btn" class="btn-primary btn-block">Add expense</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { list, add, remove, getSettings } from '../../js/store.js';
+    import { formatMoney } from './module.js';
+    import { el } from '../../js/ui.js';
+    import { startOfLocalMonth, addMonths, endOfLocalMonth, rangeToISO, monthLabel, formatLocalDate } from '../../js/dates.js';
+
+    const COL = 'expenses';
+    let monthOffset = 0;
+
+    function currentMonthBase() {
+      return addMonths(startOfLocalMonth(new Date()), monthOffset);
+    }
+
+    function monthRange() {
+      const base = currentMonthBase();
+      return rangeToISO(base, endOfLocalMonth(base));
+    }
+
+    function sumByCurrency(entries) {
+      return entries.reduce((totals, e) => {
+        totals[e.currency] = (totals[e.currency] || 0) + e.amount;
+        return totals;
+      }, {});
+    }
+
+    function categoryBreakdown(entries) {
+      const map = new Map();
+      for (const e of entries) {
+        const key = e.category || 'Uncategorized';
+        map.set(key, (map.get(key) || 0) + e.amount);
+      }
+      return map;
+    }
+
+    async function render() {
+      document.getElementById('month-label').textContent = monthLabel(currentMonthBase());
+      const { from, to } = monthRange();
+      const entries = (await list(COL, { from, to })).slice().sort((a, b) => b.ts.localeCompare(a.ts));
+      const totals = sumByCurrency(entries);
+
+      const totalsRow = document.getElementById('totals-row');
+      totalsRow.innerHTML = '';
+      totalsRow.append(
+        el('div', { class: 'stat' }, [
+          el('div', { class: 'stat-value' }, formatMoney(totals.BRL || 0, 'BRL')),
+          el('div', { class: 'stat-label' }, 'BRL'),
+        ]),
+        el('div', { class: 'stat' }, [
+          el('div', { class: 'stat-value' }, formatMoney(totals.USD || 0, 'USD')),
+          el('div', { class: 'stat-label' }, 'USD'),
+        ])
+      );
+
+      const combinedRow = document.getElementById('combined-row');
+      combinedRow.innerHTML = '';
+      const settings = await getSettings();
+      if (settings.usdBrlRate) {
+        const combined = (totals.USD || 0) + (totals.BRL || 0) / settings.usdBrlRate;
+        combinedRow.append(
+          el('p', { class: 'tile-today' }, `≈ ${formatMoney(combined, 'USD')} combined (approx, using manual rate)`)
+        );
+      }
+
+      const breakdownEl = document.getElementById('breakdown');
+      breakdownEl.innerHTML = '';
+      for (const currency of ['BRL', 'USD']) {
+        const currencyEntries = entries.filter((e) => e.currency === currency);
+        if (currencyEntries.length === 0) continue;
+        const card = el('div', { class: 'card' }, [el('h2', {}, `${currency} by category`)]);
+        for (const [category, amount] of categoryBreakdown(currencyEntries)) {
+          card.append(
+            el('div', { class: 'row' }, [
+              el('span', { class: 'row-label' }, category),
+              el('span', { class: 'row-value' }, formatMoney(amount, currency)),
+            ])
+          );
+        }
+        breakdownEl.append(card);
+      }
+
+      const listEl = document.getElementById('list');
+      listEl.innerHTML = '';
+      if (entries.length === 0) {
+        listEl.append(el('p', { class: 'empty-state' }, 'No expenses this month.'));
+        return;
+      }
+      for (const entry of entries) {
+        const title = entry.category
+          ? `${formatMoney(entry.amount, entry.currency)} · ${entry.category}`
+          : formatMoney(entry.amount, entry.currency);
+        const meta = [formatLocalDate(entry.ts), entry.note].filter(Boolean).join(' — ');
+        listEl.append(
+          el('div', { class: 'list-item' }, [
+            el('div', { class: 'list-item-main' }, [
+              el('span', { class: 'list-item-title' }, title),
+              el('span', { class: 'list-item-meta' }, meta),
+            ]),
+            el('button', {
+              class: 'icon-btn',
+              'aria-label': 'Delete',
+              onclick: async () => {
+                await remove(COL, entry.id);
+                render();
+              },
+            }, '✕'),
+          ])
+        );
+      }
+    }
+
+    document.getElementById('prev-month').addEventListener('click', () => {
+      monthOffset -= 1;
+      render();
+    });
+    document.getElementById('next-month').addEventListener('click', () => {
+      monthOffset += 1;
+      render();
+    });
+
+    document.getElementById('add-btn').addEventListener('click', async () => {
+      const amountInput = document.getElementById('amount-input');
+      const currencySelect = document.getElementById('currency-select');
+      const categoryInput = document.getElementById('category-input');
+      const noteInput = document.getElementById('note-input');
+      const amount = Number(amountInput.value);
+      if (!amount || amount <= 0) return;
+      await add(COL, {
+        amount,
+        currency: currencySelect.value,
+        category: categoryInput.value.trim() || undefined,
+        note: noteInput.value.trim() || undefined,
+      });
+      amountInput.value = '';
+      categoryInput.value = '';
+      noteInput.value = '';
+      monthOffset = 0;
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

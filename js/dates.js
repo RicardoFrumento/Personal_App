@@ -31,6 +31,21 @@ export function startOfLocalMonth(d = new Date()) {
   return x;
 }
 
+export function addMonths(d, n) {
+  const x = new Date(d);
+  x.setDate(1);
+  x.setMonth(x.getMonth() + n);
+  return x;
+}
+
+export function endOfLocalMonth(d = new Date()) {
+  return endOfLocalDay(addDays(addMonths(startOfLocalMonth(d), 1), -1));
+}
+
+export function monthLabel(d) {
+  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long' });
+}
+
 // Local-day key, e.g. "2026-08-05". Used for grouping and streaks.
 export function localDateKey(iso) {
   const d = new Date(iso);

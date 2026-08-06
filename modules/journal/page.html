@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Journal</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../icons/icon-180.png" />
+  <link rel="stylesheet" href="../../css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="../../index.html">← Home</a>
+      <h1>Journal</h1>
+    </div>
+
+    <input id="search-input" type="search" placeholder="Search entries" />
+
+    <div id="list" class="list"></div>
+
+    <div class="bottom-bar">
+      <div class="card">
+        <input id="title-input" type="text" placeholder="Title (optional)" />
+        <textarea id="text-input" placeholder="Write something…"></textarea>
+        <input id="tags-input" type="text" placeholder="Tags, comma separated" />
+        <button id="add-btn" class="btn-primary btn-block">Save entry</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { list, add, update, remove } from '../../js/store.js';
+    import { el } from '../../js/ui.js';
+    import { formatLocalDate } from '../../js/dates.js';
+
+    const COL = 'journal';
+    let query = '';
+    let expandedId = null;
+
+    function parseTags(text) {
+      return text.split(',').map((t) => t.trim()).filter(Boolean);
+    }
+
+    function matchesQuery(entry, q) {
+      const haystack = [entry.title, entry.text, ...(entry.tags || [])]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q.toLowerCase());
+    }
+
+    async function render() {
+      const entries = (await list(COL)).slice().sort((a, b) => b.ts.localeCompare(a.ts));
+      const filtered = query ? entries.filter((e) => matchesQuery(e, query)) : entries;
+
+      const listEl = document.getElementById('list');
+      listEl.innerHTML = '';
+      if (filtered.length === 0) {
+        listEl.append(el('p', { class: 'empty-state' }, query ? 'No matches.' : 'No entries yet.'));
+        return;
+      }
+      for (const entry of filtered) {
+        listEl.append(renderEntry(entry));
+      }
+    }
+
+    function renderEntry(entry) {
+      const preview = entry.text.length > 80 ? `${entry.text.slice(0, 80)}…` : entry.text;
+      const metaParts = [];
+      if (entry.tags?.length) metaParts.push(entry.tags.join(', '));
+
+      const header = el('div', {
+        class: 'list-item',
+        onclick: () => {
+          expandedId = expandedId === entry.id ? null : entry.id;
+          render();
+        },
+      }, [
+        el('div', { class: 'list-item-main' }, [
+          el('span', { class: 'list-item-title' }, entry.title ? `${entry.title} — ${formatLocalDate(entry.ts)}` : formatLocalDate(entry.ts)),
+          el('span', { class: 'list-item-meta' }, metaParts.length ? `${preview} · ${metaParts.join(', ')}` : preview),
+        ]),
+      ]);
+
+      if (expandedId !== entry.id) return header;
+      return el('div', { class: 'stack' }, [header, renderEditPanel(entry)]);
+    }
+
+    function renderEditPanel(entry) {
+      const titleInput = el('input', { type: 'text', placeholder: 'Title (optional)' });
+      titleInput.value = entry.title || '';
+
+      const textInput = el('textarea', { placeholder: 'Write something…' });
+      textInput.value = entry.text;
+
+      const tagsInput = el('input', { type: 'text', placeholder: 'Tags, comma separated' });
+      tagsInput.value = (entry.tags || []).join(', ');
+
+      const saveBtn = el('button', {
+        class: 'btn-primary btn-block',
+        onclick: async () => {
+          const text = textInput.value.trim();
+          if (!text) return;
+          await update(COL, entry.id, {
+            title: titleInput.value.trim() || undefined,
+            text,
+            tags: parseTags(tagsInput.value),
+          });
+          expandedId = null;
+          render();
+        },
+      }, 'Save');
+
+      const deleteBtn = el('button', {
+        class: 'btn-danger btn-block',
+        onclick: async () => {
+          await remove(COL, entry.id);
+          expandedId = null;
+          render();
+        },
+      }, 'Delete');
+
+      return el('div', { class: 'card' }, [titleInput, textInput, tagsInput, saveBtn, deleteBtn]);
+    }
+
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      query = e.target.value.trim();
+      render();
+    });
+
+    document.getElementById('add-btn').addEventListener('click', async () => {
+      const titleInput = document.getElementById('title-input');
+      const textInput = document.getElementById('text-input');
+      const tagsInput = document.getElementById('tags-input');
+      const text = textInput.value.trim();
+      if (!text) return;
+      await add(COL, {
+        title: titleInput.value.trim() || undefined,
+        text,
+        tags: parseTags(tagsInput.value),
+      });
+      titleInput.value = '';
+      textInput.value = '';
+      tagsInput.value = '';
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

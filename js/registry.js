@@ -5,7 +5,9 @@
 import shopping from '../modules/shopping/module.js';
 import water from '../modules/water/module.js';
 import reading from '../modules/reading/module.js';
+import journal from '../modules/journal/module.js';
+import expenses from '../modules/expenses/module.js';
 
-const modules = [shopping, water, reading];
+const modules = [shopping, water, reading, journal, expenses];
 
 export default modules;

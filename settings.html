@@ -22,6 +22,8 @@
       <h2>Preferences</h2>
       <label for="water-goal-input">Daily water goal (ml)</label>
       <input id="water-goal-input" type="number" inputmode="numeric" placeholder="2000" />
+      <label for="fx-rate-input">USD → BRL rate (optional, for an approximate combined expenses total)</label>
+      <input id="fx-rate-input" type="number" inputmode="decimal" placeholder="e.g. 5.00" />
     </div>
 
     <div class="card">
@@ -67,11 +69,19 @@
 
     async function renderPreferences() {
       const settings = await getSettings();
-      const input = document.getElementById('water-goal-input');
-      input.value = settings.waterGoalMl || DEFAULT_WATER_GOAL_ML;
-      input.addEventListener('change', async () => {
-        const value = Number(input.value);
+
+      const waterInput = document.getElementById('water-goal-input');
+      waterInput.value = settings.waterGoalMl || DEFAULT_WATER_GOAL_ML;
+      waterInput.addEventListener('change', async () => {
+        const value = Number(waterInput.value);
         if (value > 0) await updateSettings({ waterGoalMl: value });
+      });
+
+      const fxInput = document.getElementById('fx-rate-input');
+      fxInput.value = settings.usdBrlRate || '';
+      fxInput.addEventListener('change', async () => {
+        const value = Number(fxInput.value);
+        await updateSettings({ usdBrlRate: value > 0 ? value : undefined });
       });
     }
 
