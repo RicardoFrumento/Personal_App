@@ -1,5 +1,5 @@
 // Cache-first app shell. Bump CACHE_VERSION whenever a shell file changes.
-const CACHE_VERSION = 'v6';
+const CACHE_VERSION = 'v7';
 const CACHE_NAME = `personal-app-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -33,10 +33,6 @@ const APP_SHELL = [
   './modules/focus/module.js',
   './modules/gym/page.html',
   './modules/gym/module.js',
-  './modules/hours/page.html',
-  './modules/hours/module.js',
-  './modules/bills/page.html',
-  './modules/bills/module.js',
   './modules/chess/page.html',
   './modules/chess/module.js',
 ];

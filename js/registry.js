@@ -9,10 +9,8 @@ import journal from '../modules/journal/module.js';
 import expenses from '../modules/expenses/module.js';
 import focus from '../modules/focus/module.js';
 import gym from '../modules/gym/module.js';
-import hours from '../modules/hours/module.js';
-import bills from '../modules/bills/module.js';
 import chess from '../modules/chess/module.js';
 
-const modules = [shopping, water, reading, journal, expenses, focus, gym, hours, bills, chess];
+const modules = [shopping, water, reading, journal, expenses, focus, gym, chess];
 
 export default modules;
