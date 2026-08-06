@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Reading</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../icons/icon-180.png" />
+  <link rel="stylesheet" href="../../css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="../../index.html">← Home</a>
+      <h1>Reading</h1>
+    </div>
+
+    <div class="tabs" id="tabs">
+      <button class="tab" data-status="reading">Reading</button>
+      <button class="tab" data-status="want">Want</button>
+      <button class="tab" data-status="done">Done</button>
+    </div>
+
+    <div id="list" class="list"></div>
+
+    <div class="bottom-bar">
+      <div class="card">
+        <input id="title-input" type="text" placeholder="Title" />
+        <div class="field-row">
+          <input id="author-input" type="text" placeholder="Author" />
+          <input id="pages-input" type="number" inputmode="numeric" placeholder="Pages" class="field-narrow" />
+        </div>
+        <button id="add-btn" class="btn-primary btn-block">Add book</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { list, add, update, remove } from '../../js/store.js';
+    import { el } from '../../js/ui.js';
+    import { nowISO } from '../../js/dates.js';
+
+    const COL = 'reading';
+    let activeTab = 'reading';
+    let expandedId = null;
+
+    function renderTabs() {
+      document.querySelectorAll('#tabs .tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.status === activeTab);
+      });
+    }
+
+    async function render() {
+      renderTabs();
+      const books = await list(COL);
+      const filtered = books
+        .filter((b) => b.status === activeTab)
+        .sort((a, b) => (b.startedAt || b.ts).localeCompare(a.startedAt || a.ts));
+
+      const listEl = document.getElementById('list');
+      listEl.innerHTML = '';
+      if (filtered.length === 0) {
+        listEl.append(el('p', { class: 'empty-state' }, 'Nothing here yet.'));
+        return;
+      }
+      for (const book of filtered) {
+        listEl.append(renderBook(book));
+      }
+    }
+
+    function renderBook(book) {
+      const pct = book.pages && book.currentPage != null
+        ? Math.round((book.currentPage / book.pages) * 100)
+        : null;
+      const metaParts = [book.author, pct != null ? `${pct}%` : null].filter(Boolean);
+
+      const header = el('div', {
+        class: 'list-item',
+        onclick: () => {
+          expandedId = expandedId === book.id ? null : book.id;
+          render();
+        },
+      }, [
+        el('div', { class: 'list-item-main' }, [
+          el('span', { class: 'list-item-title' }, book.title),
+          metaParts.length ? el('span', { class: 'list-item-meta' }, metaParts.join(' · ')) : null,
+        ]),
+      ]);
+
+      if (expandedId !== book.id) return header;
+      return el('div', { class: 'stack' }, [header, renderEditPanel(book)]);
+    }
+
+    async function patchBook(book, patch) {
+      if (patch.status === 'reading' && !book.startedAt && !patch.startedAt) {
+        patch.startedAt = nowISO();
+      }
+      if (patch.status === 'done' && !book.finishedAt && !patch.finishedAt) {
+        patch.finishedAt = nowISO();
+      }
+      await update(COL, book.id, patch);
+      render();
+    }
+
+    function renderEditPanel(book) {
+      const statusSelect = el('select', {
+        onchange: (e) => patchBook(book, { status: e.target.value }),
+      }, [
+        el('option', { value: 'want' }, 'Want to read'),
+        el('option', { value: 'reading' }, 'Reading'),
+        el('option', { value: 'done' }, 'Done'),
+      ]);
+      statusSelect.value = book.status;
+
+      const pagesInput = el('input', {
+        type: 'number',
+        inputmode: 'numeric',
+        placeholder: 'Total pages',
+        onchange: (e) => patchBook(book, { pages: e.target.value ? Number(e.target.value) : undefined }),
+      });
+      pagesInput.value = book.pages ?? '';
+
+      const currentPageInput = el('input', {
+        type: 'number',
+        inputmode: 'numeric',
+        placeholder: 'Current page',
+        onchange: (e) => patchBook(book, { currentPage: e.target.value ? Number(e.target.value) : undefined }),
+      });
+      currentPageInput.value = book.currentPage ?? '';
+
+      const ratingRow = el('div', { class: 'quick-row' });
+      for (let i = 1; i <= 5; i += 1) {
+        ratingRow.append(
+          el('button', {
+            onclick: () => patchBook(book, { rating: book.rating === i ? undefined : i }),
+          }, i <= (book.rating || 0) ? '★' : '☆')
+        );
+      }
+
+      const notesInput = el('textarea', {
+        placeholder: 'Notes',
+        onchange: (e) => patchBook(book, { notes: e.target.value.trim() || undefined }),
+      });
+      notesInput.value = book.notes || '';
+
+      const deleteBtn = el('button', {
+        class: 'btn-danger btn-block',
+        onclick: async () => {
+          await remove(COL, book.id);
+          expandedId = null;
+          render();
+        },
+      }, 'Delete');
+
+      return el('div', { class: 'card' }, [
+        el('div', { class: 'field-row' }, [statusSelect]),
+        el('div', { class: 'field-row' }, [pagesInput, currentPageInput]),
+        ratingRow,
+        notesInput,
+        deleteBtn,
+      ]);
+    }
+
+    document.querySelectorAll('#tabs .tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.status;
+        expandedId = null;
+        render();
+      });
+    });
+
+    document.getElementById('add-btn').addEventListener('click', async () => {
+      const titleInput = document.getElementById('title-input');
+      const authorInput = document.getElementById('author-input');
+      const pagesInput = document.getElementById('pages-input');
+      const title = titleInput.value.trim();
+      if (!title) return;
+      await add(COL, {
+        title,
+        author: authorInput.value.trim() || undefined,
+        pages: pagesInput.value ? Number(pagesInput.value) : undefined,
+        currentPage: 0,
+        status: 'want',
+      });
+      titleInput.value = '';
+      authorInput.value = '';
+      pagesInput.value = '';
+      activeTab = 'want';
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

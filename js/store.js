@@ -7,6 +7,7 @@ import { createStore, get, set, keys } from './vendor/idb-keyval.js';
 export const CURRENT_SCHEMA_VERSION = 1;
 
 const SCHEMA_KEY = 'meta:schemaVersion';
+const SETTINGS_KEY = 'meta:settings';
 const dbStore = createStore('personal-app', 'kv');
 
 function colKey(col) {
@@ -66,7 +67,20 @@ export async function remove(col, id) {
   await set(colKey(col), records.filter((r) => r.id !== id), dbStore);
 }
 
-// { schemaVersion, collections: { <col>: [...records] } }
+// Small object of app-wide settings (water goal, FX rate, ...). Stored in
+// IndexedDB (not localStorage) so it round-trips with export/import.
+export async function getSettings() {
+  return (await get(SETTINGS_KEY, dbStore)) || {};
+}
+
+export async function updateSettings(patch) {
+  const current = await getSettings();
+  const next = { ...current, ...patch };
+  await set(SETTINGS_KEY, next, dbStore);
+  return next;
+}
+
+// { schemaVersion, settings, collections: { <col>: [...records] } }
 export async function dump() {
   const allKeys = await keys(dbStore);
   const collections = {};
@@ -76,7 +90,8 @@ export async function dump() {
     }
   }
   const schemaVersion = await get(SCHEMA_KEY, dbStore);
-  return { schemaVersion, collections };
+  const settings = await getSettings();
+  return { schemaVersion, settings, collections };
 }
 
 // Replace-all restore. Callers wanting a merge should read `dump()` and
@@ -90,5 +105,8 @@ export async function restore(obj) {
   }
   if (obj.schemaVersion !== undefined) {
     await set(SCHEMA_KEY, obj.schemaVersion, dbStore);
+  }
+  if (obj.settings !== undefined) {
+    await set(SETTINGS_KEY, obj.settings, dbStore);
   }
 }

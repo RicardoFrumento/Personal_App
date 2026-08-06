@@ -2,8 +2,10 @@
 // means writing one folder and adding one import + one array entry here —
 // nothing else in the app should need to change.
 
-const modules = [
-  // e.g. (await import('../modules/water/module.js')).default,
-];
+import shopping from '../modules/shopping/module.js';
+import water from '../modules/water/module.js';
+import reading from '../modules/reading/module.js';
+
+const modules = [shopping, water, reading];
 
 export default modules;

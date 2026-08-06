@@ -274,3 +274,181 @@ label {
   text-align: center;
   padding: var(--space-6) 0;
 }
+
+/* Lists (shopping items, reading books, log entries) */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.list-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  min-height: var(--tap);
+}
+
+.list-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.list-item-title {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-item-title.checked {
+  color: var(--text-dim);
+  text-decoration: line-through;
+}
+
+.list-item-meta {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* Checkbox: native input, sized to a full tap target via its label */
+.checkbox-tap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  margin: calc(var(--space-2) * -1) calc(var(--space-3) * -1) calc(var(--space-2) * -1) calc(var(--space-3) * -1 + 4px);
+}
+
+.checkbox-tap input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+  min-height: 0;
+}
+
+.icon-btn {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+  font-size: 18px;
+}
+
+.icon-btn:active {
+  color: var(--danger);
+}
+
+.badge {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px var(--space-2);
+}
+
+/* Equal-width quick-action button rows (water quick-add, timer presets) */
+.quick-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.quick-row button {
+  flex: 1;
+}
+
+/* Big stat display (today's total, streak, progress) */
+.stat-row {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.stat {
+  flex: 1;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.stat-label {
+  color: var(--text-dim);
+  font-size: 13px;
+  margin-top: var(--space-1);
+}
+
+.progress-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+/* Status group tabs (reading: want / reading / done) */
+.tabs {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.tab {
+  flex: 1;
+  min-height: var(--tap);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-dim);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.field-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.field-row > * {
+  flex: 1;
+}
+
+.field-row .field-narrow {
+  flex: 0 0 72px;
+}
+
+.flex-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

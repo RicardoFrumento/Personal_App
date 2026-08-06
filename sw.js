@@ -1,5 +1,5 @@
 // Cache-first app shell. Bump CACHE_VERSION whenever a shell file changes.
-const CACHE_VERSION = 'v2';
+const CACHE_VERSION = 'v3';
 const CACHE_NAME = `personal-app-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -16,6 +16,12 @@ const APP_SHELL = [
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './modules/shopping/page.html',
+  './modules/shopping/module.js',
+  './modules/water/page.html',
+  './modules/water/module.js',
+  './modules/reading/page.html',
+  './modules/reading/module.js',
 ];
 
 self.addEventListener('install', (event) => {

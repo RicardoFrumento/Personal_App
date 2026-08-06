@@ -19,6 +19,12 @@
     </div>
 
     <div class="card">
+      <h2>Preferences</h2>
+      <label for="water-goal-input">Daily water goal (ml)</label>
+      <input id="water-goal-input" type="number" inputmode="numeric" placeholder="2000" />
+    </div>
+
+    <div class="card">
       <h2>Storage</h2>
       <div class="row">
         <span class="row-label">Persisted</span>
@@ -42,7 +48,7 @@
       <h2>Import</h2>
       <p class="tile-today">Restore from a previously exported JSON file.</p>
       <input type="file" id="import-file" accept="application/json" />
-      <div id="import-actions" hidden style="display:flex; gap: 8px;">
+      <div id="import-actions" hidden class="flex-row">
         <button id="merge-btn" class="btn-block">Merge</button>
         <button id="replace-btn" class="btn-danger btn-block">Replace all</button>
       </div>
@@ -51,11 +57,23 @@
   </div>
 
   <script type="module">
-    import { dump, restore, list, add, init as initStore, CURRENT_SCHEMA_VERSION } from './js/store.js';
+    import { dump, restore, list, add, getSettings, updateSettings, init as initStore, CURRENT_SCHEMA_VERSION } from './js/store.js';
     import { formatBytes, confirmDialog, showBanner } from './js/ui.js';
     import { localDateKey, nowISO } from './js/dates.js';
 
+    const DEFAULT_WATER_GOAL_ML = 2000;
+
     await initStore();
+
+    async function renderPreferences() {
+      const settings = await getSettings();
+      const input = document.getElementById('water-goal-input');
+      input.value = settings.waterGoalMl || DEFAULT_WATER_GOAL_ML;
+      input.addEventListener('change', async () => {
+        const value = Number(input.value);
+        if (value > 0) await updateSettings({ waterGoalMl: value });
+      });
+    }
 
     async function renderStorageInfo() {
       const persistedEl = document.getElementById('persisted-value');
@@ -162,6 +180,7 @@
       document.getElementById('import-status').textContent = 'Import complete. Data replaced.';
       showBanner('Backup restored (replace all).');
       await renderStorageInfo();
+      await renderPreferences();
     });
 
     document.getElementById('merge-btn').addEventListener('click', async () => {
@@ -179,12 +198,17 @@
           }
         }
       }
+      if (pendingImport.settings) {
+        await updateSettings(pendingImport.settings);
+      }
       document.getElementById('import-status').textContent = 'Import complete. Data merged.';
       showBanner('Backup merged.');
       await renderStorageInfo();
+      await renderPreferences();
     });
 
     await renderStorageInfo();
+    await renderPreferences();
   </script>
 </body>
 </html>

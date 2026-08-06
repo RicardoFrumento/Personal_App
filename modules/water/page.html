@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Water</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../icons/icon-180.png" />
+  <link rel="stylesheet" href="../../css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="../../index.html">← Home</a>
+      <h1>Water</h1>
+    </div>
+
+    <div class="stat-row">
+      <div class="stat">
+        <div class="stat-value" id="total-value">0.0 L</div>
+        <div class="stat-label" id="goal-label">of 2.0 L</div>
+      </div>
+      <div class="stat">
+        <div class="stat-value" id="streak-value">0</div>
+        <div class="stat-label">day streak</div>
+      </div>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="progress-fill" style="width: 0%;"></div></div>
+
+    <div>
+      <h2>Today</h2>
+      <div id="list" class="list"></div>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="quick-row">
+        <button data-amount="200">+200 ml</button>
+        <button data-amount="350">+350 ml</button>
+        <button data-amount="500">+500 ml</button>
+      </div>
+      <div class="field-row">
+        <input id="custom-input" type="number" inputmode="numeric" placeholder="Custom ml" />
+        <button id="custom-add-btn" class="btn-primary field-narrow">Add</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { list, add, remove } from '../../js/store.js';
+    import { goalMl, litersLabel } from './module.js';
+    import { el } from '../../js/ui.js';
+    import { rangeForPreset, localDateKey, addDays, formatLocalTime } from '../../js/dates.js';
+
+    const COL = 'water';
+
+    async function computeStreak(goal) {
+      const entries = await list(COL);
+      const byDay = new Map();
+      for (const e of entries) {
+        const key = localDateKey(e.ts);
+        byDay.set(key, (byDay.get(key) || 0) + e.amountMl);
+      }
+      let streak = 0;
+      let cursor = new Date();
+      while (byDay.get(localDateKey(cursor.toISOString())) >= goal) {
+        streak += 1;
+        cursor = addDays(cursor, -1);
+      }
+      return streak;
+    }
+
+    async function render() {
+      const goal = await goalMl();
+      const { from, to } = rangeForPreset('today');
+      const entries = await list(COL, { from, to });
+      const total = entries.reduce((sum, e) => sum + e.amountMl, 0);
+
+      document.getElementById('total-value').textContent = `${litersLabel(total)} L`;
+      document.getElementById('goal-label').textContent = `of ${litersLabel(goal)} L`;
+      document.getElementById('progress-fill').style.width = `${Math.min(100, (total / goal) * 100)}%`;
+      document.getElementById('streak-value').textContent = await computeStreak(goal);
+
+      const listEl = document.getElementById('list');
+      listEl.innerHTML = '';
+      if (entries.length === 0) {
+        listEl.append(el('p', { class: 'empty-state' }, 'Nothing logged today.'));
+        return;
+      }
+      for (const entry of entries.slice().reverse()) {
+        listEl.append(
+          el('div', { class: 'list-item' }, [
+            el('div', { class: 'list-item-main' }, [
+              el('span', { class: 'list-item-title' }, `${entry.amountMl} ml`),
+              el('span', { class: 'list-item-meta' }, formatLocalTime(entry.ts)),
+            ]),
+            el('button', {
+              class: 'icon-btn',
+              'aria-label': 'Delete',
+              onclick: async () => {
+                await remove(COL, entry.id);
+                render();
+              },
+            }, '✕'),
+          ])
+        );
+      }
+    }
+
+    async function logAmount(amountMl) {
+      if (!amountMl || amountMl <= 0) return;
+      await add(COL, { amountMl });
+      render();
+    }
+
+    document.querySelectorAll('.quick-row button').forEach((btn) => {
+      btn.addEventListener('click', () => logAmount(Number(btn.dataset.amount)));
+    });
+
+    document.getElementById('custom-add-btn').addEventListener('click', () => {
+      const input = document.getElementById('custom-input');
+      const value = Number(input.value);
+      logAmount(value);
+      input.value = '';
+    });
+
+    render();
+  </script>
+</body>
+</html>

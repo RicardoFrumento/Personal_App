@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Shopping</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../icons/icon-180.png" />
+  <link rel="stylesheet" href="../../css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="../../index.html">← Home</a>
+      <h1>Shopping</h1>
+    </div>
+
+    <div id="list" class="list"></div>
+
+    <div class="bottom-bar">
+      <div class="card">
+        <div class="field-row">
+          <input id="name-input" type="text" placeholder="Item" />
+          <input id="qty-input" type="text" placeholder="Qty" class="field-narrow" />
+        </div>
+        <input id="category-input" type="text" placeholder="Category (optional)" />
+        <button id="add-btn" class="btn-primary btn-block">Add item</button>
+      </div>
+      <button id="clear-btn" class="btn-block">Clear checked</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { list, add, update, remove } from '../../js/store.js';
+    import { el } from '../../js/ui.js';
+
+    const COL = 'shopping';
+    const listEl = document.getElementById('list');
+
+    async function render() {
+      const items = await list(COL);
+      listEl.innerHTML = '';
+      if (items.length === 0) {
+        listEl.append(el('p', { class: 'empty-state' }, 'List is empty.'));
+        return;
+      }
+      const unchecked = items.filter((i) => !i.checked);
+      const checked = items.filter((i) => i.checked);
+      for (const item of [...unchecked, ...checked]) {
+        listEl.append(renderItem(item));
+      }
+    }
+
+    function renderItem(item) {
+      const checkbox = el('input', {
+        type: 'checkbox',
+        onchange: async () => {
+          await update(COL, item.id, { checked: checkbox.checked });
+          render();
+        },
+      });
+      checkbox.checked = !!item.checked;
+
+      const metaParts = [item.quantity, item.category].filter(Boolean);
+
+      return el('div', { class: 'list-item' }, [
+        el('label', { class: 'checkbox-tap' }, checkbox),
+        el('div', { class: 'list-item-main' }, [
+          el('span', { class: `list-item-title${item.checked ? ' checked' : ''}` }, item.name),
+          metaParts.length ? el('span', { class: 'list-item-meta' }, metaParts.join(' · ')) : null,
+        ]),
+        el('button', {
+          class: 'icon-btn',
+          'aria-label': 'Delete',
+          onclick: async () => {
+            await remove(COL, item.id);
+            render();
+          },
+        }, '✕'),
+      ]);
+    }
+
+    document.getElementById('add-btn').addEventListener('click', async () => {
+      const nameInput = document.getElementById('name-input');
+      const qtyInput = document.getElementById('qty-input');
+      const categoryInput = document.getElementById('category-input');
+      const name = nameInput.value.trim();
+      if (!name) return;
+      await add(COL, {
+        name,
+        quantity: qtyInput.value.trim() || undefined,
+        category: categoryInput.value.trim() || undefined,
+        checked: false,
+      });
+      nameInput.value = '';
+      qtyInput.value = '';
+      categoryInput.value = '';
+      nameInput.focus();
+      render();
+    });
+
+    document.getElementById('clear-btn').addEventListener('click', async () => {
+      const items = await list(COL);
+      for (const item of items.filter((i) => i.checked)) {
+        await remove(COL, item.id);
+      }
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
