@@ -17,7 +17,353 @@
       <a class="back-link" href="../../index.html">← Home</a>
       <h1>Chess</h1>
     </div>
-    <p class="empty-state">Not built yet.</p>
+    <div id="app-root" class="stack"></div>
   </div>
+
+  <script type="module">
+    import { Chess } from '../../js/vendor/chess.js';
+    import { renderBoard, squareXY } from '../../js/chessboard.js';
+    import { el } from '../../js/ui.js';
+    import { rangeForPreset } from '../../js/dates.js';
+    import { list, add, setMeta, getSettings } from '../../js/store.js';
+    import { COL, eloUpdate, pickPuzzle, getRating, getDailyCap } from './module.js';
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    let puzzlesCache = null;
+    async function loadPuzzles() {
+      if (!puzzlesCache) {
+        const res = await fetch('../../data/puzzles.json');
+        puzzlesCache = await res.json();
+      }
+      return puzzlesCache;
+    }
+
+    // phase: 'loading' | 'daily-cap' | 'exhausted' | 'setup-anim' | 'my-turn'
+    //      | 'opponent-anim' | 'reveal-anim' | 'resolved'
+    let state = { phase: 'loading' };
+
+    async function boot() {
+      const capReached = await isDailyCapReached();
+      if (capReached) {
+        state = { phase: 'daily-cap' };
+        render();
+        return;
+      }
+      await startNewPuzzle();
+    }
+
+    async function isDailyCapReached() {
+      const dailyCap = await getDailyCap();
+      const { from, to } = rangeForPreset('today');
+      const attemptsToday = await list(COL, { from, to });
+      return attemptsToday.length >= dailyCap;
+    }
+
+    async function startNewPuzzle() {
+      if (await isDailyCapReached()) {
+        state = { phase: 'daily-cap' };
+        render();
+        return;
+      }
+
+      const puzzles = await loadPuzzles();
+      const allRecords = await list(COL);
+      const historyIds = new Set(allRecords.map((r) => r.puzzleId));
+      const rating = await getRating();
+      const settings = await getSettings();
+      const repertoireMode = !!settings.chessRepertoireMode;
+
+      const puzzle = pickPuzzle(puzzles, rating, historyIds, repertoireMode);
+      if (!puzzle) {
+        state = { phase: 'exhausted', repertoireMode };
+        render();
+        return;
+      }
+
+      const chess = new Chess(puzzle.fen);
+      const solverColor = chess.turn() === 'w' ? 'b' : 'w';
+      const movesList = puzzle.moves.split(' ');
+
+      state = {
+        phase: 'setup-anim',
+        puzzle,
+        movesList,
+        chess,
+        orientation: solverColor,
+        moveIndex: 0,
+        selected: null,
+        legalTargets: [],
+        lastMove: null,
+        puzzleStartedAt: null,
+        result: null,
+        ratingBefore: rating,
+        ratingAfter: null,
+      };
+
+      render();
+      await sleep(450);
+      await playMove(0);
+      state.moveIndex = 1;
+      state.phase = 'my-turn';
+      state.puzzleStartedAt = Date.now();
+      render();
+    }
+
+    // Animates the sliding piece in the currently-mounted SVG, then applies
+    // the move to the chess.js instance. Caller re-renders once this
+    // resolves. Does not call render() itself — the board must stay mounted
+    // for the CSS transition to run.
+    async function playMove(index) {
+      const uci = state.movesList[index];
+      const from = uci.slice(0, 2);
+      const to = uci.slice(2, 4);
+      const promotion = uci.length > 4 ? uci[4] : undefined;
+
+      await animateSlide(from, to);
+      const move = state.chess.move({ from, to, promotion });
+      state.lastMove = { from: move.from, to: move.to };
+    }
+
+    function animateSlide(from, to) {
+      return new Promise((resolve) => {
+        const svg = document.querySelector('#board-container svg');
+        const pieceEl = svg?.querySelector(`text[data-square="${from}"]`);
+        if (!pieceEl) {
+          resolve();
+          return;
+        }
+        const p1 = squareXY(from, state.orientation);
+        const p2 = squareXY(to, state.orientation);
+        const dx = p2.x - p1.x;
+        const dy = p2.y - p1.y;
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            pieceEl.style.transition = 'transform 280ms ease-in-out';
+            pieceEl.style.transform = `translate(${dx}px, ${dy}px)`;
+          });
+        });
+        setTimeout(resolve, 300);
+      });
+    }
+
+    function onSquareClick(sq) {
+      if (state.phase !== 'my-turn') return;
+      const piece = state.chess.get(sq);
+
+      if (state.selected) {
+        if (state.legalTargets.includes(sq)) {
+          attemptMove(state.selected, sq);
+          return;
+        }
+        if (piece && piece.color === state.chess.turn()) {
+          selectSquare(sq);
+        } else {
+          state.selected = null;
+          state.legalTargets = [];
+          render();
+        }
+        return;
+      }
+
+      if (piece && piece.color === state.chess.turn()) {
+        selectSquare(sq);
+      }
+    }
+
+    function selectSquare(sq) {
+      state.selected = sq;
+      state.legalTargets = state.chess.moves({ square: sq, verbose: true }).map((m) => m.to);
+      render();
+    }
+
+    async function attemptMove(from, to) {
+      const piece = state.chess.get(from);
+      const needsPromotion = piece.type === 'p' && (to[1] === '8' || to[1] === '1');
+      const move = state.chess.move({ from, to, promotion: needsPromotion ? 'q' : undefined });
+
+      state.selected = null;
+      state.legalTargets = [];
+      state.lastMove = { from: move.from, to: move.to };
+
+      const expectedUci = state.movesList[state.moveIndex];
+      const expectedFrom = expectedUci.slice(0, 2);
+      const expectedTo = expectedUci.slice(2, 4);
+      const expectedPromo = expectedUci.length > 4 ? expectedUci[4] : undefined;
+      const matchesExpected =
+        move.from === expectedFrom && move.to === expectedTo && (expectedPromo ? move.promotion === expectedPromo : true);
+      const isMate = state.chess.isCheckmate();
+
+      if (!matchesExpected && !isMate) {
+        state.chess.undo();
+        state.lastMove = null;
+        render();
+        await revealSolution();
+        return;
+      }
+
+      state.moveIndex += 1;
+      render();
+
+      if (state.moveIndex >= state.movesList.length) {
+        await finalizeResult('solved');
+        return;
+      }
+
+      state.phase = 'opponent-anim';
+      render();
+      await sleep(300);
+      await playMove(state.moveIndex);
+      state.moveIndex += 1;
+      state.phase = 'my-turn';
+      render();
+    }
+
+    async function revealSolution() {
+      if (state.phase === 'resolved' || state.phase === 'reveal-anim') return;
+      state.phase = 'reveal-anim';
+      state.selected = null;
+      state.legalTargets = [];
+      render();
+      while (state.moveIndex < state.movesList.length) {
+        await sleep(300);
+        await playMove(state.moveIndex);
+        state.moveIndex += 1;
+        render();
+      }
+      await finalizeResult('failed');
+    }
+
+    async function finalizeResult(result) {
+      const timeMs = Date.now() - state.puzzleStartedAt;
+      const priorAttempts = (await list(COL)).length;
+      const ratingAfter = eloUpdate(state.ratingBefore, state.puzzle.rating, result === 'solved', priorAttempts);
+      await setMeta('chessRating', ratingAfter);
+      await add(COL, {
+        puzzleId: state.puzzle.id,
+        puzzleRating: state.puzzle.rating,
+        result,
+        timeMs,
+        themes: state.puzzle.themes,
+        ratingAfter,
+      });
+      state.result = result;
+      state.ratingAfter = ratingAfter;
+      state.phase = 'resolved';
+      render();
+    }
+
+    async function onShowSolution() {
+      if (state.phase !== 'my-turn') return;
+      await revealSolution();
+    }
+
+    async function onNextPuzzle() {
+      if (state.phase !== 'resolved') return;
+      await startNewPuzzle();
+    }
+
+    // ---------- Render ----------
+
+    function statusText() {
+      switch (state.phase) {
+        case 'setup-anim':
+          return 'Watch the setup move…';
+        case 'my-turn':
+          return `${state.orientation === 'w' ? 'White' : 'Black'} to move · puzzle rated ${state.puzzle.rating}`;
+        case 'opponent-anim':
+          return 'Opponent is replying…';
+        case 'reveal-anim':
+          return 'Showing the solution…';
+        case 'resolved':
+          return state.result === 'solved' ? 'Solved!' : 'Not quite — solution shown above.';
+        default:
+          return '';
+      }
+    }
+
+    function renderResultCard() {
+      const { puzzle, result, ratingBefore, ratingAfter } = state;
+      const delta = ratingAfter - ratingBefore;
+      return el('div', { class: 'card' }, [
+        el('h2', {}, result === 'solved' ? 'Solved' : 'Failed'),
+        el('div', { class: 'row' }, [el('span', { class: 'row-label' }, 'Puzzle rating'), el('span', { class: 'row-value' }, String(puzzle.rating))]),
+        el('div', { class: 'row' }, [el('span', { class: 'row-label' }, 'Themes'), el('span', { class: 'row-value' }, puzzle.themes.join(', '))]),
+        puzzle.opening
+          ? el('div', { class: 'row' }, [el('span', { class: 'row-label' }, 'Opening'), el('span', { class: 'row-value' }, puzzle.opening)])
+          : null,
+        el('div', { class: 'row' }, [
+          el('span', { class: 'row-label' }, 'Your rating'),
+          el('span', { class: 'row-value' }, `${ratingAfter} (${delta >= 0 ? '+' : ''}${delta})`),
+        ]),
+      ]);
+    }
+
+    function renderControls() {
+      const showSolutionBtn = el('button', { class: 'btn-block', onclick: onShowSolution }, 'Show solution');
+      showSolutionBtn.disabled = state.phase !== 'my-turn';
+
+      const nextBtn = el('button', { class: 'btn-primary btn-block', onclick: onNextPuzzle }, 'Next puzzle');
+      nextBtn.disabled = state.phase !== 'resolved';
+
+      return el('div', { class: 'stack' }, [showSolutionBtn, nextBtn]);
+    }
+
+    function renderDailyCapCard() {
+      return el('div', { class: 'card' }, [
+        el('h2', {}, 'Done for today'),
+        el('p', { class: 'tile-today' }, "You've used today's puzzles. Come back tomorrow."),
+      ]);
+    }
+
+    function renderExhaustedCard() {
+      return el('div', { class: 'card' }, [
+        el('h2', {}, 'No puzzles left'),
+        el(
+          'p',
+          { class: 'tile-today' },
+          state.repertoireMode
+            ? "You've solved every repertoire-tagged puzzle. Turn off repertoire mode in Settings for more."
+            : "You've gone through every puzzle in the set."
+        ),
+      ]);
+    }
+
+    function render() {
+      const root = document.getElementById('app-root');
+      root.innerHTML = '';
+
+      if (state.phase === 'loading') return;
+      if (state.phase === 'daily-cap') {
+        root.append(renderDailyCapCard());
+        return;
+      }
+      if (state.phase === 'exhausted') {
+        root.append(renderExhaustedCard());
+        return;
+      }
+
+      root.append(el('p', { class: 'tile-today' }, statusText()));
+
+      const boardWrap = el('div', { class: 'board-wrap', id: 'board-container' });
+      boardWrap.append(
+        renderBoard(state.chess, {
+          orientation: state.orientation,
+          selected: state.selected,
+          legalTargets: state.legalTargets,
+          lastMove: state.lastMove,
+          onSquareClick: state.phase === 'my-turn' ? onSquareClick : null,
+        })
+      );
+      root.append(boardWrap);
+
+      if (state.phase === 'resolved') root.append(renderResultCard());
+      root.append(renderControls());
+    }
+
+    boot();
+  </script>
 </body>
 </html>

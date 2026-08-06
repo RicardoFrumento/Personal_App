@@ -579,3 +579,60 @@ label {
 .flag-warn {
   border-color: var(--warn);
 }
+
+/* Chess board */
+.board-wrap {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  aspect-ratio: 1 / 1;
+}
+
+.board-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.board-square-light {
+  fill: #4b4e57;
+}
+
+.board-square-dark {
+  fill: #22242a;
+}
+
+.board-square-last {
+  fill: #7a8c52;
+}
+
+.board-square-selected {
+  fill: var(--accent);
+}
+
+.board-legal-dot {
+  fill: var(--accent);
+  opacity: 0.6;
+}
+
+.board-piece-white {
+  fill: #f5f5f0;
+  stroke: #14151a;
+  stroke-width: 0.5px;
+  paint-order: stroke fill;
+}
+
+.board-piece-black {
+  fill: #14151a;
+  stroke: #f5f5f0;
+  stroke-width: 1.4px;
+  paint-order: stroke fill;
+}
+
+button:disabled,
+.btn:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}

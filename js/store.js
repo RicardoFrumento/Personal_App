@@ -80,18 +80,42 @@ export async function updateSettings(patch) {
   return next;
 }
 
-// { schemaVersion, settings, collections: { <col>: [...records] } }
+// Generic single-value meta key (`meta:<key>`), for module state that isn't
+// a collection of records and isn't part of the shared settings object
+// (e.g. the chess module's Elo rating). Round-trips through dump()/restore()
+// like everything else.
+export async function getMeta(key, defaultValue) {
+  const value = await get(`meta:${key}`, dbStore);
+  return value === undefined ? defaultValue : value;
+}
+
+export async function setMeta(key, value) {
+  await set(`meta:${key}`, value, dbStore);
+  return value;
+}
+
+// { schemaVersion, settings, meta: { ...every meta:* key }, collections: { <col>: [...records] } }
+// `meta` includes schemaVersion and settings too (redundant with the
+// top-level fields) so any *other* meta key — present or future — round-trips
+// generically without dump()/restore() needing to know its name.
 export async function dump() {
   const allKeys = await keys(dbStore);
   const collections = {};
+  const meta = {};
   for (const k of allKeys) {
-    if (typeof k === 'string' && k.startsWith('col:')) {
+    if (typeof k !== 'string') continue;
+    if (k.startsWith('col:')) {
       collections[k.slice(4)] = (await get(k, dbStore)) || [];
+    } else if (k.startsWith('meta:')) {
+      meta[k.slice(5)] = await get(k, dbStore);
     }
   }
-  const schemaVersion = await get(SCHEMA_KEY, dbStore);
-  const settings = await getSettings();
-  return { schemaVersion, settings, collections };
+  return {
+    schemaVersion: meta.schemaVersion,
+    settings: meta.settings || {},
+    meta,
+    collections,
+  };
 }
 
 // Replace-all restore. Callers wanting a merge should read `dump()` and
@@ -108,5 +132,11 @@ export async function restore(obj) {
   }
   if (obj.settings !== undefined) {
     await set(SETTINGS_KEY, obj.settings, dbStore);
+  }
+  if (obj.meta && typeof obj.meta === 'object') {
+    for (const [key, value] of Object.entries(obj.meta)) {
+      if (key === 'schemaVersion' || key === 'settings') continue; // handled above
+      await set(`meta:${key}`, value, dbStore);
+    }
   }
 }

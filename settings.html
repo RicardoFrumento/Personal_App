@@ -27,6 +27,19 @@
     </div>
 
     <div class="card">
+      <h2>Chess</h2>
+      <label for="chess-daily-cap-input">Daily puzzle cap</label>
+      <input id="chess-daily-cap-input" type="number" inputmode="numeric" placeholder="3" />
+      <div class="row">
+        <span class="row-label">Repertoire mode</span>
+        <label class="checkbox-tap">
+          <input id="chess-repertoire-input" type="checkbox" />
+        </label>
+      </div>
+      <p class="tile-today">When on, puzzles are drawn only from your opening repertoire (Italian Game, French Advance, Anti-Sicilian).</p>
+    </div>
+
+    <div class="card">
       <h2>Storage</h2>
       <div class="row">
         <span class="row-label">Persisted</span>
@@ -64,6 +77,7 @@
     import { localDateKey, nowISO } from './js/dates.js';
 
     const DEFAULT_WATER_GOAL_ML = 3500;
+    const DEFAULT_CHESS_DAILY_CAP = 3;
 
     await initStore();
 
@@ -82,6 +96,19 @@
       fxInput.addEventListener('change', async () => {
         const value = Number(fxInput.value);
         await updateSettings({ usdBrlRate: value > 0 ? value : undefined });
+      });
+
+      const chessDailyCapInput = document.getElementById('chess-daily-cap-input');
+      chessDailyCapInput.value = settings.chessDailyCap || DEFAULT_CHESS_DAILY_CAP;
+      chessDailyCapInput.addEventListener('change', async () => {
+        const value = Number(chessDailyCapInput.value);
+        if (value > 0) await updateSettings({ chessDailyCap: Math.round(value) });
+      });
+
+      const chessRepertoireInput = document.getElementById('chess-repertoire-input');
+      chessRepertoireInput.checked = !!settings.chessRepertoireMode;
+      chessRepertoireInput.addEventListener('change', async () => {
+        await updateSettings({ chessRepertoireMode: chessRepertoireInput.checked });
       });
     }
 
