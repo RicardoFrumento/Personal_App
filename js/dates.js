@@ -1,0 +1,91 @@
+// Every timestamp is stored as an ISO 8601 UTC string. This module owns every
+// conversion between stored UTC and displayed local time, and every
+// day-boundary calculation. Nothing else in the app should do date math.
+
+export function nowISO() {
+  return new Date().toISOString();
+}
+
+export function startOfLocalDay(d = new Date()) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+export function endOfLocalDay(d = new Date()) {
+  const x = new Date(d);
+  x.setHours(23, 59, 59, 999);
+  return x;
+}
+
+export function addDays(d, n) {
+  const x = new Date(d);
+  x.setDate(x.getDate() + n);
+  return x;
+}
+
+export function startOfLocalMonth(d = new Date()) {
+  const x = new Date(d);
+  x.setDate(1);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+// Local-day key, e.g. "2026-08-05". Used for grouping and streaks.
+export function localDateKey(iso) {
+  const d = new Date(iso);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function isSameLocalDay(isoA, isoB) {
+  return localDateKey(isoA) === localDateKey(isoB);
+}
+
+// { from, to } as ISO UTC strings spanning the given local-day range,
+// suitable for passing to store.list(col, { from, to }).
+export function rangeToISO(fromLocalDate, toLocalDate) {
+  return {
+    from: startOfLocalDay(fromLocalDate).toISOString(),
+    to: endOfLocalDay(toLocalDate).toISOString(),
+  };
+}
+
+export function rangeForPreset(preset, customFrom, customTo) {
+  const today = new Date();
+  switch (preset) {
+    case 'today':
+      return rangeToISO(today, today);
+    case '7d':
+      return rangeToISO(addDays(today, -6), today);
+    case '30d':
+      return rangeToISO(addDays(today, -29), today);
+    case 'month':
+      return rangeToISO(startOfLocalMonth(today), today);
+    case 'custom':
+      return rangeToISO(new Date(customFrom), new Date(customTo));
+    default:
+      throw new Error(`Unknown date range preset: ${preset}`);
+  }
+}
+
+export function formatLocalDate(iso) {
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+export function formatLocalTime(iso) {
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function formatLocalDateTime(iso) {
+  return `${formatLocalDate(iso)} ${formatLocalTime(iso)}`;
+}

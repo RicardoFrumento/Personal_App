@@ -1,0 +1,276 @@
+:root {
+  color-scheme: dark;
+  --bg: #101114;
+  --bg-elevated: #1a1c20;
+  --bg-input: #202226;
+  --border: #2c2f35;
+  --text: #f0f1f3;
+  --text-dim: #9a9ea6;
+  --accent: #5ec9a6;
+  --accent-text: #06231a;
+  --danger: #e2685b;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  --radius: 12px;
+  --tap: 44px;
+
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 17px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.page {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-7);
+  padding-top: max(var(--space-5), env(safe-area-inset-top));
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+h1 {
+  font-size: 22px;
+  font-weight: 700;
+  margin: 0;
+}
+
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin: 0 0 var(--space-3);
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+/* Back-to-home control: same position on every module page. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0 var(--space-2);
+  margin-left: calc(var(--space-2) * -1);
+  color: var(--text-dim);
+  text-decoration: none;
+  font-size: 15px;
+}
+
+.back-link:active {
+  color: var(--text);
+}
+
+/* Home tile grid */
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-3);
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  min-height: 96px;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.tile:active {
+  background: var(--bg-input);
+}
+
+.tile-icon {
+  font-size: 26px;
+  line-height: 1;
+}
+
+.tile-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.tile-today {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* Cards (settings sections, form groups) */
+.card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tap);
+}
+
+.row-label {
+  font-size: 15px;
+}
+
+.row-value {
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: right;
+}
+
+/* Buttons */
+button,
+.btn {
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  min-height: var(--tap);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  cursor: pointer;
+}
+
+button:active,
+.btn:active {
+  opacity: 0.75;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn-danger {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+/* Primary actions anchored near the bottom of the screen. */
+.bottom-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--bg) 60%, transparent);
+  margin-top: auto;
+}
+
+/* Forms */
+input,
+textarea,
+select {
+  font-family: inherit;
+  font-size: 16px;
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  width: 100%;
+}
+
+textarea {
+  min-height: calc(var(--tap) * 2);
+  padding: var(--space-3);
+}
+
+label {
+  font-size: 13px;
+  color: var(--text-dim);
+  display: block;
+  margin-bottom: var(--space-1);
+}
+
+/* Banner */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: var(--bg-elevated);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  font-size: 14px;
+}
+
+.banner span {
+  flex: 1;
+}
+
+.banner-action {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  font-size: 14px;
+}
+
+.banner-dismiss {
+  min-height: 36px;
+  min-width: 36px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-dim);
+}
+
+.empty-state {
+  color: var(--text-dim);
+  text-align: center;
+  padding: var(--space-6) 0;
+}

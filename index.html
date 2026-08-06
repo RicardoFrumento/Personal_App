@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Home</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Personal" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <h1>Home</h1>
+    <div id="tiles" class="tile-grid"></div>
+
+    <div>
+      <h2>More</h2>
+      <div class="tile-grid">
+        <a class="tile" href="./report.html">
+          <span class="tile-icon">📄</span>
+          <span class="tile-title">Report</span>
+        </a>
+        <a class="tile" href="./settings.html">
+          <span class="tile-icon">⚙️</span>
+          <span class="tile-title">Settings</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import modules from './js/registry.js';
+    import { init as initStore } from './js/store.js';
+    import { el, showBanner } from './js/ui.js';
+
+    async function renderTiles() {
+      const root = document.getElementById('tiles');
+      root.innerHTML = '';
+      if (modules.length === 0) {
+        root.append(el('p', { class: 'empty-state' }, 'No modules yet.'));
+        return;
+      }
+      for (const mod of modules) {
+        const todayText = await mod.today();
+        root.append(
+          el('a', { class: 'tile', href: mod.path }, [
+            el('span', { class: 'tile-icon' }, mod.icon),
+            el('span', { class: 'tile-title' }, mod.title),
+            todayText ? el('span', { class: 'tile-today' }, todayText) : null,
+          ])
+        );
+      }
+    }
+
+    async function checkPersistence() {
+      if (navigator.storage?.persisted) {
+        let ok = await navigator.storage.persisted();
+        if (!ok && navigator.storage.persist) ok = await navigator.storage.persist();
+        if (!ok) {
+          showBanner('Add this app to your Home Screen to protect your data.');
+        }
+      }
+    }
+
+    async function registerServiceWorker() {
+      if ('serviceWorker' in navigator) {
+        try {
+          await navigator.serviceWorker.register('./sw.js', { scope: './' });
+        } catch (err) {
+          console.error('Service worker registration failed', err);
+        }
+      }
+    }
+
+    await initStore();
+    await renderTiles();
+    await checkPersistence();
+    registerServiceWorker();
+  </script>
+</body>
+</html>

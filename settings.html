@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Settings</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="./index.html">← Home</a>
+      <h1>Settings</h1>
+    </div>
+
+    <div class="card">
+      <h2>Storage</h2>
+      <div class="row">
+        <span class="row-label">Persisted</span>
+        <span class="row-value" id="persisted-value">—</span>
+      </div>
+      <div class="row">
+        <span class="row-label">Used</span>
+        <span class="row-value" id="usage-value">—</span>
+      </div>
+      <button id="persist-btn" class="btn-block" hidden>Request persistent storage</button>
+    </div>
+
+    <div class="card">
+      <h2>Export</h2>
+      <p class="tile-today">Save every collection to a JSON file.</p>
+      <button id="download-btn" class="btn-primary btn-block">Download backup</button>
+      <button id="share-btn" class="btn-block" hidden>Share backup</button>
+    </div>
+
+    <div class="card">
+      <h2>Import</h2>
+      <p class="tile-today">Restore from a previously exported JSON file.</p>
+      <input type="file" id="import-file" accept="application/json" />
+      <div id="import-actions" hidden style="display:flex; gap: 8px;">
+        <button id="merge-btn" class="btn-block">Merge</button>
+        <button id="replace-btn" class="btn-danger btn-block">Replace all</button>
+      </div>
+      <p class="tile-today" id="import-status"></p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { dump, restore, list, add, init as initStore, CURRENT_SCHEMA_VERSION } from './js/store.js';
+    import { formatBytes, confirmDialog, showBanner } from './js/ui.js';
+    import { localDateKey, nowISO } from './js/dates.js';
+
+    await initStore();
+
+    async function renderStorageInfo() {
+      const persistedEl = document.getElementById('persisted-value');
+      const usageEl = document.getElementById('usage-value');
+      const persistBtn = document.getElementById('persist-btn');
+
+      if (!navigator.storage?.persisted) {
+        persistedEl.textContent = 'Not supported';
+      } else {
+        const persisted = await navigator.storage.persisted();
+        persistedEl.textContent = persisted ? 'Yes' : 'No';
+        if (!persisted && navigator.storage.persist) {
+          persistBtn.hidden = false;
+          persistBtn.onclick = async () => {
+            const ok = await navigator.storage.persist();
+            persistedEl.textContent = ok ? 'Yes' : 'No';
+            persistBtn.hidden = ok;
+          };
+        }
+      }
+
+      if (navigator.storage?.estimate) {
+        const { usage, quota } = await navigator.storage.estimate();
+        usageEl.textContent = quota
+          ? `${formatBytes(usage)} of ${formatBytes(quota)}`
+          : formatBytes(usage);
+      } else {
+        usageEl.textContent = 'Not supported';
+      }
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    async function buildExport() {
+      const data = await dump();
+      const json = JSON.stringify(data, null, 2);
+      const filename = `personal-app-${localDateKey(nowISO())}.json`;
+      return { json, filename };
+    }
+
+    document.getElementById('download-btn').addEventListener('click', async () => {
+      const { json, filename } = await buildExport();
+      downloadBlob(new Blob([json], { type: 'application/json' }), filename);
+    });
+
+    const shareBtn = document.getElementById('share-btn');
+    if (navigator.share && navigator.canShare) {
+      shareBtn.hidden = false;
+      shareBtn.addEventListener('click', async () => {
+        const { json, filename } = await buildExport();
+        const file = new File([json], filename, { type: 'application/json' });
+        if (navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: 'Personal App backup' });
+          } catch (err) {
+            // user cancelled share sheet — nothing to do
+          }
+        }
+      });
+    }
+
+    let pendingImport = null;
+
+    document.getElementById('import-file').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      const statusEl = document.getElementById('import-status');
+      const actionsEl = document.getElementById('import-actions');
+      actionsEl.hidden = true;
+      statusEl.textContent = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const obj = JSON.parse(text);
+        if (!obj || typeof obj !== 'object' || !obj.collections) {
+          throw new Error('File does not look like a Personal App backup.');
+        }
+        if (obj.schemaVersion !== CURRENT_SCHEMA_VERSION) {
+          statusEl.textContent = `Warning: backup schema v${obj.schemaVersion} does not match current v${CURRENT_SCHEMA_VERSION}.`;
+        }
+        pendingImport = obj;
+        actionsEl.hidden = false;
+      } catch (err) {
+        statusEl.textContent = `Could not read file: ${err.message}`;
+        pendingImport = null;
+      }
+    });
+
+    document.getElementById('replace-btn').addEventListener('click', async () => {
+      if (!pendingImport) return;
+      const ok = await confirmDialog(
+        'Replace ALL data with this backup? Everything currently on this device will be overwritten.'
+      );
+      if (!ok) return;
+      await restore(pendingImport);
+      document.getElementById('import-status').textContent = 'Import complete. Data replaced.';
+      showBanner('Backup restored (replace all).');
+      await renderStorageInfo();
+    });
+
+    document.getElementById('merge-btn').addEventListener('click', async () => {
+      if (!pendingImport) return;
+      const ok = await confirmDialog(
+        'Merge this backup into existing data? Records with matching IDs will be kept as-is; new records will be added.'
+      );
+      if (!ok) return;
+      for (const [col, records] of Object.entries(pendingImport.collections)) {
+        const existing = await list(col);
+        const existingIds = new Set(existing.map((r) => r.id));
+        for (const rec of records) {
+          if (!existingIds.has(rec.id)) {
+            await add(col, rec);
+          }
+        }
+      }
+      document.getElementById('import-status').textContent = 'Import complete. Data merged.';
+      showBanner('Backup merged.');
+      await renderStorageInfo();
+    });
+
+    await renderStorageInfo();
+  </script>
+</body>
+</html>
