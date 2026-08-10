@@ -46,6 +46,27 @@ export function monthLabel(d) {
   return d.toLocaleDateString(undefined, { year: 'numeric', month: 'long' });
 }
 
+export function startOfLocalYear(d = new Date()) {
+  const x = new Date(d);
+  x.setMonth(0, 1);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+export function addYears(d, n) {
+  const x = new Date(d);
+  x.setFullYear(x.getFullYear() + n);
+  return x;
+}
+
+export function endOfLocalYear(d = new Date()) {
+  return endOfLocalDay(addDays(addYears(startOfLocalYear(d), 1), -1));
+}
+
+export function yearLabel(d) {
+  return String(d.getFullYear());
+}
+
 // Local-day key, e.g. "2026-08-05". Used for grouping and streaks.
 export function localDateKey(iso) {
   const d = new Date(iso);

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>History</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" id="back-link" href="./index.html">← Home</a>
+      <h1 id="page-title">History</h1>
+    </div>
+
+    <div class="card">
+      <div class="tabs" id="preset-tabs">
+        <button class="tab" data-preset="7d">7 days</button>
+        <button class="tab" data-preset="30d">30 days</button>
+        <button class="tab" data-preset="month">Month</button>
+      </div>
+      <button id="custom-toggle">Custom range</button>
+      <div class="field-row" id="custom-range" hidden>
+        <input id="custom-from" type="date" />
+        <input id="custom-to" type="date" />
+      </div>
+    </div>
+
+    <div id="chart-card" class="card" hidden>
+      <div id="chart-container" class="chart-wrap"></div>
+    </div>
+
+    <div id="rows-list" class="list"></div>
+  </div>
+
+  <script type="module">
+    import modules from './js/registry.js';
+    import moodModule from './modules/mood/module.js';
+    import { rangeForPreset, formatLocalDateTime } from './js/dates.js';
+    import { renderChart } from './js/chart.js';
+    import { el } from './js/ui.js';
+
+    // Mood isn't a tile-grid module (no page, not in js/registry.js) but it
+    // still gets a history view — looked up alongside the registered modules.
+    const allModules = [...modules, moodModule];
+
+    const params = new URLSearchParams(location.search);
+    const moduleId = params.get('module');
+    const mod = allModules.find((m) => m.id === moduleId);
+
+    let preset = '30d';
+    let customFrom = '';
+    let customTo = '';
+
+    function activeRange() {
+      if (preset === 'custom') {
+        if (!customFrom || !customTo) return null;
+        return rangeForPreset('custom', customFrom, customTo);
+      }
+      return rangeForPreset(preset);
+    }
+
+    async function renderHistory() {
+      const chartCard = document.getElementById('chart-card');
+      const chartContainer = document.getElementById('chart-container');
+      const rowsList = document.getElementById('rows-list');
+      chartCard.hidden = true;
+      rowsList.innerHTML = '';
+
+      const range = activeRange();
+      if (!range) {
+        rowsList.append(el('p', { class: 'empty-state' }, 'Pick a custom date range.'));
+        return;
+      }
+
+      const result = await mod.history(range.from, range.to);
+      const rows = result?.rows || [];
+      const chart = result?.chart;
+
+      if (chart && chart.series?.some((s) => s.points?.length > 0)) {
+        chartCard.hidden = false;
+        renderChart(chartContainer, { type: chart.type, series: chart.series, yLabel: chart.yLabel, mode: 'full' });
+      }
+
+      if (rows.length === 0) {
+        rowsList.append(el('p', { class: 'empty-state' }, 'Nothing in this range.'));
+        return;
+      }
+      for (const row of rows) {
+        rowsList.append(
+          el('div', { class: 'list-item' }, [
+            el('div', { class: 'list-item-main' }, [
+              el('span', { class: 'list-item-title' }, row.primary),
+              el('span', { class: 'list-item-meta' }, [formatLocalDateTime(row.ts), row.secondary].filter(Boolean).join(' — ')),
+            ]),
+          ])
+        );
+      }
+    }
+
+    function setPreset(p) {
+      preset = p;
+      document.querySelectorAll('#preset-tabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.preset === p));
+      document.getElementById('custom-range').hidden = true;
+      renderHistory();
+    }
+
+    document.querySelectorAll('#preset-tabs .tab').forEach((btn) => {
+      btn.addEventListener('click', () => setPreset(btn.dataset.preset));
+    });
+
+    document.getElementById('custom-toggle').addEventListener('click', () => {
+      preset = 'custom';
+      document.querySelectorAll('#preset-tabs .tab').forEach((b) => b.classList.remove('active'));
+      document.getElementById('custom-range').hidden = false;
+      renderHistory();
+    });
+
+    document.getElementById('custom-from').addEventListener('change', (e) => {
+      customFrom = e.target.value;
+      renderHistory();
+    });
+    document.getElementById('custom-to').addEventListener('change', (e) => {
+      customTo = e.target.value;
+      renderHistory();
+    });
+
+    if (!mod || typeof mod.history !== 'function') {
+      document.querySelector('.page').innerHTML = `
+        <div id="banner-root"></div>
+        <div><a class="back-link" href="./index.html">← Home</a><h1>History</h1></div>
+        <p class="empty-state">This module doesn't have a history view.</p>
+      `;
+    } else {
+      document.getElementById('page-title').textContent = `${mod.icon} ${mod.title} history`;
+      document.getElementById('back-link').href = mod.path || './index.html';
+      document.getElementById('back-link').textContent = `← ${mod.path ? mod.title : 'Home'}`;
+      setPreset('30d');
+    }
+  </script>
+</body>
+</html>

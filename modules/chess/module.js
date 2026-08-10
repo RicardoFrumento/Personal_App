@@ -102,6 +102,46 @@ async function report(from, to) {
   return `## ♟️ Chess\n\n${lines.join('\n')}\n`;
 }
 
+async function history(from, to) {
+  const records = (await list(COL)).filter((r) => r.ts >= from && r.ts <= to);
+  const rows = records
+    .slice()
+    .sort((a, b) => b.ts.localeCompare(a.ts))
+    .map((r) => ({
+      ts: r.ts,
+      primary: `${r.result === 'solved' ? 'Solved' : 'Missed'}${r.themes?.length ? ` — ${r.themes.join(', ')}` : ''}`,
+      secondary: `Rating ${r.ratingAfter}`,
+    }));
+
+  const points = records
+    .slice()
+    .sort((a, b) => a.ts.localeCompare(b.ts))
+    .map((r) => ({ x: new Date(r.ts), y: r.ratingAfter }));
+
+  return {
+    chart: { type: 'line', series: [{ label: 'Rating', points }], yLabel: 'Rating' },
+    rows,
+  };
+}
+
+async function highlights(from, to) {
+  const all = await list(COL);
+  const rangeRecords = all.filter((r) => r.ts >= from && r.ts <= to);
+  if (rangeRecords.length === 0) return [];
+
+  const before = all.filter((r) => r.ts < from);
+  const ratingStart = before.length ? before[before.length - 1].ratingAfter : DEFAULT_RATING;
+  const ratingEnd = rangeRecords[rangeRecords.length - 1].ratingAfter;
+  const change = ratingEnd - ratingStart;
+  const solved = rangeRecords.filter((r) => r.result === 'solved').length;
+  const solveRate = Math.round((solved / rangeRecords.length) * 100);
+
+  return [
+    { label: 'Puzzles attempted', value: String(rangeRecords.length), detail: `${solveRate}% solved` },
+    { label: 'Rating change', value: `${change >= 0 ? '+' : ''}${change}`, detail: `${ratingStart} → ${ratingEnd}` },
+  ];
+}
+
 export default {
   id: 'chess',
   title: 'Chess',
@@ -109,4 +149,6 @@ export default {
   path: './modules/chess/page.html',
   today,
   report,
+  history,
+  highlights,
 };

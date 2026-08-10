@@ -5,6 +5,11 @@ export const EXERCISES_COL = 'gym-exercises';
 export const SESSIONS_COL = 'gym-sessions';
 export const SETS_COL = 'gym-sets';
 
+const KG_PER_LB = 0.453592;
+function toKg(weight, unit) {
+  return unit === 'lb' ? weight * KG_PER_LB : weight;
+}
+
 async function today() {
   const { from, to } = rangeForPreset('today');
   const sets = await list(SETS_COL, { from, to });
@@ -42,6 +47,28 @@ async function report(from, to) {
   return `## 🏋️ Gym\n\n${lines.join('\n')}\n`;
 }
 
+async function highlights(from, to) {
+  const sessions = (await list(SESSIONS_COL, { from, to })).filter((s) => s.endedAt);
+  if (sessions.length === 0) return [];
+
+  const allSets = await list(SETS_COL);
+  const rangeIds = new Set(sessions.map((s) => s.id));
+  const rangeSets = allSets.filter((s) => rangeIds.has(s.sessionId));
+  const totalVolumeKg = Math.round(rangeSets.reduce((sum, s) => sum + toKg(s.weight, s.unit) * s.reps, 0));
+
+  const result = [
+    { label: 'Sessions', value: String(sessions.length), detail: `${rangeSets.length} sets logged` },
+    { label: 'Total volume', value: `${totalVolumeKg} kg`, detail: '' },
+  ];
+
+  const graded = sessions.filter((s) => s.grade);
+  if (graded.length > 0) {
+    const avgGrade = (graded.reduce((sum, s) => sum + s.grade, 0) / graded.length).toFixed(1);
+    result.push({ label: 'Average grade', value: `${avgGrade} ★`, detail: `${graded.length} rated` });
+  }
+  return result;
+}
+
 export default {
   id: 'gym',
   title: 'Gym',
@@ -49,4 +76,5 @@ export default {
   path: './modules/gym/page.html',
   today,
   report,
+  highlights,
 };

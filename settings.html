@@ -40,8 +40,31 @@
     </div>
 
     <div class="card">
+      <h2>Language</h2>
+      <div class="row">
+        <span class="row-label">🇫🇷 French</span>
+        <label class="checkbox-tap">
+          <input id="lang-fr-input" type="checkbox" />
+        </label>
+      </div>
+      <div class="row">
+        <span class="row-label">🇺🇸 English</span>
+        <label class="checkbox-tap">
+          <input id="lang-en-input" type="checkbox" />
+        </label>
+      </div>
+      <p class="tile-today">Each active language keeps its own daily cap and progress. At least one stays active.</p>
+    </div>
+
+    <div class="card">
+      <h2>Review</h2>
+      <p class="tile-today">Month and year in review — highlights, journal, books, mood.</p>
+      <a class="btn btn-primary btn-block" href="./review.html" style="display:flex;align-items:center;justify-content:center;text-decoration:none;">Open review</a>
+    </div>
+
+    <div class="card">
       <h2>Credits</h2>
-      <p class="tile-today">French sentences and their Portuguese translations are from the <a href="https://tatoeba.org" target="_blank" rel="noopener">Tatoeba</a> project, licensed <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener">CC BY 2.0 FR</a>.</p>
+      <p class="tile-today">French and English sentences and their Portuguese translations are from the <a href="https://tatoeba.org" target="_blank" rel="noopener">Tatoeba</a> project, licensed <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener">CC BY 2.0 FR</a>.</p>
     </div>
 
     <div class="card">
@@ -115,6 +138,29 @@
       chessRepertoireInput.addEventListener('change', async () => {
         await updateSettings({ chessRepertoireMode: chessRepertoireInput.checked });
       });
+
+      const activeLanguages = Array.isArray(settings.activeLanguages) && settings.activeLanguages.length > 0
+        ? settings.activeLanguages
+        : ['fr'];
+      const langFrInput = document.getElementById('lang-fr-input');
+      const langEnInput = document.getElementById('lang-en-input');
+      langFrInput.checked = activeLanguages.includes('fr');
+      langEnInput.checked = activeLanguages.includes('en');
+
+      async function onLangToggle() {
+        const next = [];
+        if (langFrInput.checked) next.push('fr');
+        if (langEnInput.checked) next.push('en');
+        if (next.length === 0) {
+          // Never let both end up off — revert whichever the user just
+          // unchecked so at least one language always stays active.
+          langFrInput.checked = true;
+          next.push('fr');
+        }
+        await updateSettings({ activeLanguages: next });
+      }
+      langFrInput.addEventListener('change', onLangToggle);
+      langEnInput.addEventListener('change', onLangToggle);
     }
 
     async function renderStorageInfo() {

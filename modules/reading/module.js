@@ -25,6 +25,18 @@ async function report(from, to) {
   return `## 📚 Reading\n\n${lines.join('\n')}\n`;
 }
 
+async function history(from, to) {
+  const books = await list(COL);
+  const finished = books.filter(
+    (b) => b.status === 'done' && b.finishedAt && b.finishedAt >= from && b.finishedAt <= to
+  );
+  const rows = finished
+    .slice()
+    .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt))
+    .map((b) => ({ ts: b.finishedAt, primary: b.title, secondary: b.author || '' }));
+  return { rows };
+}
+
 export default {
   id: 'reading',
   title: 'Reading',
@@ -32,4 +44,5 @@ export default {
   path: './modules/reading/page.html',
   today,
   report,
+  history,
 };

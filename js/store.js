@@ -2,9 +2,9 @@
 // holding an array of records. Everything else in the app goes through
 // list/add/update/remove/dump/restore — nothing touches idb-keyval directly.
 
-import { createStore, get, set, keys } from './vendor/idb-keyval.js';
+import { createStore, get, set, del, keys } from './vendor/idb-keyval.js';
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 const SCHEMA_KEY = 'meta:schemaVersion';
 const SETTINGS_KEY = 'meta:settings';
@@ -15,8 +15,48 @@ function colKey(col) {
 }
 
 // Migration hook: migrations[N] upgrades from schema version N-1 to N.
+// Each migration must be safe to run more than once — a partial failure
+// (browser closed mid-migration) means the next boot retries it from
+// scratch, since schemaVersion only advances after migrate() resolves.
 const migrations = {
-  // 2: async () => { ... },
+  2: async (store) => {
+    // Every col:expenses record gains type: 'expense' (income didn't exist
+    // before this schema version, so every existing record is an expense).
+    const expensesKey = colKey('expenses');
+    const expenses = await get(expensesKey, store);
+    if (expenses) {
+      const migrated = expenses.map((r) => (r.type ? r : { ...r, type: 'expense' }));
+      await set(expensesKey, migrated, store);
+    }
+
+    // col:french -> col:lang, each record gains lang: 'fr'. Merge by id so
+    // re-running this after a partial failure (or a stale merge-import that
+    // resurrected col:french) doesn't duplicate anything.
+    const frenchKey = colKey('french');
+    const frenchRecords = await get(frenchKey, store);
+    if (frenchRecords) {
+      const langKey = colKey('lang');
+      const existingLang = (await get(langKey, store)) || [];
+      const existingIds = new Set(existingLang.map((r) => r.id));
+      const toAdd = frenchRecords
+        .filter((r) => !existingIds.has(r.id))
+        .map((r) => (r.lang ? r : { ...r, lang: 'fr' }));
+      await set(langKey, [...existingLang, ...toAdd], store);
+      await del(frenchKey, store);
+    }
+
+    // meta:frenchCards -> meta:langCards.fr
+    const frenchCardsKey = 'meta:frenchCards';
+    const frenchCards = await get(frenchCardsKey, store);
+    if (frenchCards !== undefined) {
+      const langCardsKey = 'meta:langCards';
+      const existingLangCards = (await get(langCardsKey, store)) || {};
+      if (!existingLangCards.fr) {
+        await set(langCardsKey, { ...existingLangCards, fr: frenchCards }, store);
+      }
+      await del(frenchCardsKey, store);
+    }
+  },
 };
 
 export async function init() {
@@ -139,4 +179,8 @@ export async function restore(obj) {
       await set(`meta:${key}`, value, dbStore);
     }
   }
+  // A restored backup may predate the current schema (an old export, or a
+  // stale file re-imported after a migration already ran) — bring it
+  // forward the same way a normal boot would.
+  await init();
 }

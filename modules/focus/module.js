@@ -1,5 +1,5 @@
 import { list } from '../../js/store.js';
-import { rangeForPreset } from '../../js/dates.js';
+import { rangeForPreset, localDateKey, parseLocalDateInput } from '../../js/dates.js';
 
 const COL = 'focus';
 
@@ -27,6 +27,40 @@ async function report(from, to) {
   return `## 🎯 Focus\n\n${sessions.length} sessions · ${formatHoursMinutes(totalMinutes)} total\n\n${lines.join('\n')}\n`;
 }
 
+async function history(from, to) {
+  const sessions = await list(COL, { from, to });
+  const rows = sessions
+    .slice()
+    .sort((a, b) => b.ts.localeCompare(a.ts))
+    .map((s) => ({ ts: s.ts, primary: formatHoursMinutes(s.durationMin), secondary: s.tag || '' }));
+
+  const byDay = new Map();
+  for (const s of sessions) {
+    const key = localDateKey(s.ts);
+    byDay.set(key, (byDay.get(key) || 0) + s.durationMin);
+  }
+  const days = [...byDay.keys()].sort();
+  const points = days.map((day) => ({ x: parseLocalDateInput(day), y: byDay.get(day) }));
+
+  return {
+    chart: { type: 'bar', series: [{ label: 'Focus', points }], yLabel: 'Minutes' },
+    rows,
+  };
+}
+
+async function highlights(from, to) {
+  const sessions = await list(COL, { from, to });
+  if (sessions.length === 0) return [];
+
+  const totalMinutes = sessions.reduce((sum, s) => sum + s.durationMin, 0);
+  const longest = sessions.reduce((a, b) => (b.durationMin > a.durationMin ? b : a));
+
+  return [
+    { label: 'Total focus time', value: formatHoursMinutes(totalMinutes), detail: `${sessions.length} sessions` },
+    { label: 'Longest session', value: formatHoursMinutes(longest.durationMin), detail: longest.tag || '' },
+  ];
+}
+
 export default {
   id: 'focus',
   title: 'Focus',
@@ -34,4 +68,6 @@ export default {
   path: './modules/focus/page.html',
   today,
   report,
+  history,
+  highlights,
 };

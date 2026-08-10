@@ -16,6 +16,11 @@
   <div class="page">
     <div id="banner-root"></div>
     <h1>Home</h1>
+
+    <div class="card">
+      <div class="mood-row" id="mood-row"></div>
+    </div>
+
     <div id="tiles" class="tile-grid"></div>
 
     <div>
@@ -37,6 +42,25 @@
     import modules from './js/registry.js';
     import { init as initStore } from './js/store.js';
     import { el, showBanner } from './js/ui.js';
+    import { LEVELS, todaysEntry, logMood } from './modules/mood/module.js';
+
+    async function renderMoodRow() {
+      const root = document.getElementById('mood-row');
+      root.innerHTML = '';
+      const today = await todaysEntry();
+      for (const level of LEVELS) {
+        const btn = el('button', {
+          class: 'mood-btn',
+          'aria-label': level.label,
+          onclick: async () => {
+            await logMood(level.value);
+            renderMoodRow();
+          },
+        }, level.emoji);
+        btn.classList.toggle('selected', today?.value === level.value);
+        root.append(btn);
+      }
+    }
 
     async function renderTiles() {
       const root = document.getElementById('tiles');
@@ -78,6 +102,7 @@
     }
 
     await initStore();
+    await renderMoodRow();
     await renderTiles();
     await checkPersistence();
     registerServiceWorker();

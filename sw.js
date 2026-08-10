@@ -1,5 +1,5 @@
 // Cache-first app shell. Bump CACHE_VERSION whenever a shell file changes.
-const CACHE_VERSION = 'v9';
+const CACHE_VERSION = 'v12';
 const CACHE_NAME = `personal-app-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -7,6 +7,8 @@ const APP_SHELL = [
   './index.html',
   './settings.html',
   './report.html',
+  './history.html',
+  './review.html',
   './manifest.json',
   './css/app.css',
   './js/store.js',
@@ -16,10 +18,14 @@ const APP_SHELL = [
   './js/timer.js',
   './js/chart.js',
   './js/chessboard.js',
+  './js/chorddiagram.js',
+  './js/metronome.js',
   './js/vendor/idb-keyval.js',
   './js/vendor/chess.js',
   './data/puzzles.json',
-  './data/french.json',
+  './data/lang/fr.json',
+  './data/lang/en.json',
+  './data/chords.json',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -39,8 +45,13 @@ const APP_SHELL = [
   './modules/gym/module.js',
   './modules/chess/page.html',
   './modules/chess/module.js',
-  './modules/french/page.html',
-  './modules/french/module.js',
+  './modules/lang/page.html',
+  './modules/lang/module.js',
+  './modules/guitar/page.html',
+  './modules/guitar/module.js',
+  './modules/chores/page.html',
+  './modules/chores/module.js',
+  './modules/mood/module.js',
 ];
 
 self.addEventListener('install', (event) => {

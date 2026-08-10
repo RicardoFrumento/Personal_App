@@ -37,7 +37,7 @@
     import { el } from '../../js/ui.js';
     import { formatLocalDate, nowISO } from '../../js/dates.js';
     import { createTimer, formatDuration } from '../../js/timer.js';
-    import { lineChart } from '../../js/chart.js';
+    import { renderChart } from '../../js/chart.js';
 
     const REST_MS = 90 * 1000;
     const KG_PER_LB = 0.453592;
@@ -161,9 +161,15 @@
         return el('p', { class: 'empty-state' }, 'No sets logged yet — a progression chart will appear here once you do.');
       }
       const latest = tops[tops.length - 1];
+      const chartWrap = el('div', { class: 'chart-wrap' });
+      renderChart(chartWrap, {
+        type: 'line',
+        series: [{ label: 'Top set', points: tops.map((t) => ({ x: new Date(t.ts), y: t.value })) }],
+        yLabel: 'kg',
+      });
       return el('div', { class: 'stack' }, [
         el('h2', {}, 'Weight progression (kg)'),
-        el('div', { class: 'chart-wrap' }, [lineChart(tops, { height: 90 })]),
+        chartWrap,
         el('p', { class: 'tile-today' }, `Latest top set: ${formatKg(latest.value)} kg`),
       ]);
     }

@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Review</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <a class="back-link" href="./settings.html">← Settings</a>
+      <h1>Review</h1>
+    </div>
+
+    <div class="card">
+      <div class="tabs" id="mode-tabs">
+        <button class="tab" data-mode="month">Month</button>
+        <button class="tab" data-mode="year">Year</button>
+      </div>
+      <div class="row">
+        <button id="prev-period" class="icon-btn" aria-label="Previous">←</button>
+        <span class="row-label" id="period-label"></span>
+        <button id="next-period" class="icon-btn" aria-label="Next">→</button>
+      </div>
+    </div>
+
+    <div id="screen-root"></div>
+    <div class="review-nav" id="screen-nav" hidden>
+      <button id="prev-screen" class="icon-btn" aria-label="Previous highlight">←</button>
+      <span class="review-nav-dots" id="screen-dots"></span>
+      <button id="next-screen" class="icon-btn" aria-label="Next highlight">→</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import modules from './js/registry.js';
+    import moodModule from './modules/mood/module.js';
+    import { list, init as initStore } from './js/store.js';
+    import { renderChart } from './js/chart.js';
+    import { el } from './js/ui.js';
+    import { totalsByCurrency, formatNet } from './modules/expenses/module.js';
+    import {
+      startOfLocalMonth, endOfLocalMonth, addMonths, monthLabel,
+      startOfLocalYear, endOfLocalYear, addYears, yearLabel,
+      rangeToISO, formatLocalDate,
+    } from './js/dates.js';
+
+    let mode = 'month';
+    let anchor = new Date();
+    let screens = [];
+    let screenIndex = 0;
+
+    function currentRange() {
+      return mode === 'month'
+        ? rangeToISO(startOfLocalMonth(anchor), endOfLocalMonth(anchor))
+        : rangeToISO(startOfLocalYear(anchor), endOfLocalYear(anchor));
+    }
+
+    function periodLabel() {
+      return mode === 'month' ? monthLabel(anchor) : yearLabel(anchor);
+    }
+
+    function highlightBlock(h) {
+      return el('div', { class: 'review-highlight' }, [
+        el('div', { class: 'review-highlight-value' }, h.value),
+        el('div', { class: 'review-highlight-label' }, h.label),
+        h.detail ? el('div', { class: 'review-highlight-detail' }, h.detail) : null,
+      ]);
+    }
+
+    async function buildScreens(from, to) {
+      const result = [];
+
+      for (const mod of modules) {
+        if (typeof mod.highlights !== 'function') continue;
+        const items = await mod.highlights(from, to);
+        if (items && items.length > 0) {
+          result.push(
+            el('div', { class: 'review-screen' }, [
+              el('h2', {}, `${mod.icon} ${mod.title}`),
+              ...items.map(highlightBlock),
+            ])
+          );
+        }
+      }
+
+      const journalEntries = await list('journal', { from, to });
+      if (journalEntries.length > 0) {
+        const entry = journalEntries[Math.floor(Math.random() * journalEntries.length)];
+        result.push(
+          el('div', { class: 'review-screen' }, [
+            el('h2', {}, '📔 Journal'),
+            el('div', { class: 'review-highlight-label' }, entry.title ? `${formatLocalDate(entry.ts)} — ${entry.title}` : formatLocalDate(entry.ts)),
+            el('div', { class: 'sentence-text' }, entry.text),
+          ])
+        );
+      }
+
+      const books = await list('reading');
+      const finished = books.filter((b) => b.status === 'done' && b.finishedAt && b.finishedAt >= from && b.finishedAt <= to);
+      if (finished.length > 0) {
+        result.push(
+          el('div', { class: 'review-screen' }, [
+            el('h2', {}, '📚 Books finished'),
+            ...finished.map((b) => highlightBlock({ value: b.title, label: b.author || '', detail: '' })),
+          ])
+        );
+      }
+
+      const expenseEntries = await list('expenses', { from, to });
+      if (expenseEntries.length > 0) {
+        const totals = totalsByCurrency(expenseEntries);
+        const netBlocks = Object.entries(totals).map(([currency, t]) =>
+          highlightBlock({ value: formatNet(t.net, currency), label: `${currency} net`, detail: '' })
+        );
+        if (netBlocks.length > 0) {
+          result.push(el('div', { class: 'review-screen' }, [el('h2', {}, '💰 Money'), ...netBlocks]));
+        }
+      }
+
+      const moodHistory = await moodModule.history(from, to);
+      if (moodHistory.chart?.series?.some((s) => s.points.length > 0)) {
+        const chartWrap = el('div', { class: 'chart-wrap', style: 'width:100%' });
+        result.push(
+          el('div', { class: 'review-screen' }, [el('h2', {}, '🙂 Mood'), chartWrap])
+        );
+        // append first so it has layout before renderChart reads its size
+        requestAnimationFrame(() => renderChart(chartWrap, moodHistory.chart));
+      }
+
+      return result;
+    }
+
+    function renderScreen() {
+      const root = document.getElementById('screen-root');
+      root.innerHTML = '';
+      const nav = document.getElementById('screen-nav');
+
+      if (screens.length === 0) {
+        root.append(el('p', { class: 'empty-state' }, `Nothing to review for ${periodLabel()}.`));
+        nav.hidden = true;
+        return;
+      }
+
+      root.append(el('div', { class: 'card' }, [screens[screenIndex]]));
+      nav.hidden = false;
+      document.getElementById('prev-screen').disabled = screenIndex === 0;
+      document.getElementById('next-screen').disabled = screenIndex === screens.length - 1;
+      document.getElementById('screen-dots').textContent = `${screenIndex + 1} / ${screens.length}`;
+    }
+
+    function advance(delta) {
+      const next = screenIndex + delta;
+      if (next < 0 || next >= screens.length) return;
+      screenIndex = next;
+      renderScreen();
+    }
+
+    async function loadScreens() {
+      document.getElementById('period-label').textContent = periodLabel();
+      const { from, to } = currentRange();
+      screens = await buildScreens(from, to);
+      screenIndex = 0;
+      renderScreen();
+    }
+
+    function setMode(m) {
+      mode = m;
+      document.querySelectorAll('#mode-tabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+      loadScreens();
+    }
+
+    document.querySelectorAll('#mode-tabs .tab').forEach((btn) => {
+      btn.addEventListener('click', () => setMode(btn.dataset.mode));
+    });
+    document.getElementById('prev-period').addEventListener('click', () => {
+      anchor = mode === 'month' ? addMonths(anchor, -1) : addYears(anchor, -1);
+      loadScreens();
+    });
+    document.getElementById('next-period').addEventListener('click', () => {
+      anchor = mode === 'month' ? addMonths(anchor, 1) : addYears(anchor, 1);
+      loadScreens();
+    });
+    document.getElementById('prev-screen').addEventListener('click', () => advance(-1));
+    document.getElementById('next-screen').addEventListener('click', () => advance(1));
+
+    const screenRoot = document.getElementById('screen-root');
+    screenRoot.addEventListener('click', () => advance(1));
+    let touchStartX = null;
+    screenRoot.addEventListener('touchstart', (e) => {
+      touchStartX = e.touches[0].clientX;
+    });
+    screenRoot.addEventListener('touchend', (e) => {
+      if (touchStartX == null) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      touchStartX = null;
+      if (Math.abs(dx) < 40) return;
+      advance(dx < 0 ? 1 : -1);
+    });
+
+    await initStore();
+    setMode('month');
+  </script>
+</body>
+</html>

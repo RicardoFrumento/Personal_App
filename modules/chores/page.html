@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Chores</title>
+  <meta name="theme-color" content="#101114" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="../../manifest.json" />
+  <link rel="apple-touch-icon" href="../../icons/icon-180.png" />
+  <link rel="stylesheet" href="../../css/app.css" />
+</head>
+<body>
+  <div class="page">
+    <div id="banner-root"></div>
+    <div>
+      <div class="page-header-row">
+        <a class="back-link" href="../../index.html">← Home</a>
+        <a class="history-link" href="../../history.html?module=chores">History →</a>
+      </div>
+      <h1>Chores</h1>
+    </div>
+
+    <div id="list" class="list"></div>
+    <div id="add-form"></div>
+  </div>
+
+  <script type="module">
+    import { list, add, update, remove } from '../../js/store.js';
+    import { el } from '../../js/ui.js';
+    import { localDateKey, formatLocalDate, nowISO, parseLocalDateInput } from '../../js/dates.js';
+    import { COL, sortChores, completeChore } from './module.js';
+
+    let expandedId = null;
+    let formDraft = { title: '', kind: 'recurring', intervalDays: '7', rescheduleFrom: 'completion', dueValue: '', notes: '' };
+
+    function dueLabel(chore) {
+      if (!chore.dueAt) return 'No date';
+      const todayKey = localDateKey(nowISO());
+      const dueKey = localDateKey(chore.dueAt);
+      if (dueKey < todayKey) return `Overdue · ${formatLocalDate(chore.dueAt)}`;
+      if (dueKey === todayKey) return 'Due today';
+      return `Due ${formatLocalDate(chore.dueAt)}`;
+    }
+
+    function chipClass(chore) {
+      if (!chore.dueAt) return '';
+      const todayKey = localDateKey(nowISO());
+      const dueKey = localDateKey(chore.dueAt);
+      if (dueKey < todayKey) return 'chip-overdue';
+      if (dueKey === todayKey) return 'chip-recovering';
+      return '';
+    }
+
+    async function render() {
+      const chores = (await list(COL)).filter((c) => !c.archived);
+      const sorted = sortChores(chores);
+
+      const listEl = document.getElementById('list');
+      listEl.innerHTML = '';
+      if (sorted.length === 0) {
+        listEl.append(el('p', { class: 'empty-state' }, 'No chores yet.'));
+      }
+      for (const chore of sorted) listEl.append(renderChore(chore));
+
+      renderForm();
+    }
+
+    // Toggling Recurring/One-time or the reschedule mode only needs to
+    // rebuild the form, not the whole chores list — and must preserve
+    // whatever's already been typed (formDraft is the source of truth for
+    // every field, so rebuilding the inputs from it is always safe).
+    function renderForm() {
+      const addFormEl = document.getElementById('add-form');
+      addFormEl.innerHTML = '';
+      addFormEl.className = 'card';
+      addFormEl.append(...renderAddFormChildren());
+    }
+
+    function renderChore(chore) {
+      const checkbox = el('input', {
+        type: 'checkbox',
+        onchange: async () => {
+          await completeChore(chore);
+          render();
+        },
+      });
+
+      const metaParts = [dueLabel(chore)];
+      if (chore.kind === 'recurring') metaParts.push(`every ${chore.intervalDays}d`);
+      const chip = chipClass(chore);
+
+      const header = el('div', { class: 'list-item' }, [
+        el('label', { class: 'checkbox-tap' }, checkbox),
+        el('div', {
+          class: 'list-item-main',
+          onclick: () => {
+            expandedId = expandedId === chore.id ? null : chore.id;
+            render();
+          },
+        }, [
+          el('span', { class: 'list-item-title' }, chore.title),
+          el('div', { class: 'flex-row' }, [
+            chip ? el('span', { class: `chip ${chip}` }, metaParts[0]) : el('span', { class: 'list-item-meta' }, metaParts[0]),
+            chore.kind === 'recurring' ? el('span', { class: 'list-item-meta' }, metaParts[1]) : null,
+          ]),
+        ]),
+      ]);
+
+      if (expandedId !== chore.id) return header;
+
+      const panelChildren = [];
+      if (chore.notes) panelChildren.push(el('p', { class: 'tile-today' }, chore.notes));
+      if (chore.lastDoneAt) panelChildren.push(el('div', { class: 'row' }, [el('span', { class: 'row-label' }, 'Last done'), el('span', { class: 'row-value' }, formatLocalDate(chore.lastDoneAt))]));
+      if (chore.kind === 'recurring') {
+        panelChildren.push(el('div', { class: 'row' }, [el('span', { class: 'row-label' }, 'Reschedules from'), el('span', { class: 'row-value' }, chore.rescheduleFrom)]));
+      }
+      panelChildren.push(
+        el('button', {
+          class: 'btn-danger btn-block',
+          onclick: async () => {
+            await remove(COL, chore.id);
+            expandedId = null;
+            render();
+          },
+        }, 'Delete')
+      );
+
+      return el('div', { class: 'stack' }, [header, el('div', { class: 'card' }, panelChildren)]);
+    }
+
+    function renderAddFormChildren() {
+      const titleInput = el('input', {
+        type: 'text',
+        placeholder: 'Chore title',
+        oninput: (e) => { formDraft.title = e.target.value; },
+      });
+      titleInput.value = formDraft.title;
+
+      const kindRecurring = el('button', { class: 'tab', onclick: () => { formDraft.kind = 'recurring'; renderForm(); } }, 'Recurring');
+      const kindOnce = el('button', { class: 'tab', onclick: () => { formDraft.kind = 'once'; renderForm(); } }, 'One-time');
+      kindRecurring.classList.toggle('active', formDraft.kind === 'recurring');
+      kindOnce.classList.toggle('active', formDraft.kind === 'once');
+
+      const intervalInput = el('input', {
+        type: 'number',
+        inputmode: 'numeric',
+        placeholder: 'Repeat every N days',
+        oninput: (e) => { formDraft.intervalDays = e.target.value; },
+      });
+      intervalInput.value = formDraft.intervalDays;
+
+      const fromCompletion = el('button', { class: 'tab', onclick: () => { formDraft.rescheduleFrom = 'completion'; renderForm(); } }, 'From completion');
+      const fromSchedule = el('button', { class: 'tab', onclick: () => { formDraft.rescheduleFrom = 'schedule'; renderForm(); } }, 'Fixed schedule');
+      fromCompletion.classList.toggle('active', formDraft.rescheduleFrom === 'completion');
+      fromSchedule.classList.toggle('active', formDraft.rescheduleFrom === 'schedule');
+
+      const dueInput = el('input', {
+        type: 'date',
+        oninput: (e) => { formDraft.dueValue = e.target.value; },
+      });
+      dueInput.value = formDraft.dueValue;
+
+      const notesInput = el('textarea', {
+        placeholder: 'Notes (optional)',
+        oninput: (e) => { formDraft.notes = e.target.value; },
+      });
+      notesInput.value = formDraft.notes;
+
+      const formChildren = [
+        titleInput,
+        el('div', { class: 'tabs' }, [kindRecurring, kindOnce]),
+      ];
+      if (formDraft.kind === 'recurring') {
+        formChildren.push(
+          intervalInput,
+          el('div', { class: 'tabs' }, [fromCompletion, fromSchedule]),
+          el('label', {}, 'First due (optional, defaults to today)')
+        );
+      } else {
+        formChildren.push(el('label', {}, 'Due date (optional)'));
+      }
+      formChildren.push(dueInput, notesInput);
+
+      formChildren.push(
+        el('button', {
+          class: 'btn-primary btn-block',
+          onclick: async () => {
+            const title = formDraft.title.trim();
+            if (!title) return;
+            // Recurring chores always have a due date (default: today, i.e.
+            // due immediately). One-time chores only get one if entered.
+            let dueAt;
+            if (formDraft.dueValue) dueAt = parseLocalDateInput(formDraft.dueValue).toISOString();
+            else if (formDraft.kind === 'recurring') dueAt = nowISO();
+            const record = {
+              title,
+              kind: formDraft.kind,
+              archived: false,
+              notes: formDraft.notes.trim() || undefined,
+              dueAt,
+            };
+            if (formDraft.kind === 'recurring') {
+              record.intervalDays = Math.max(1, Number(formDraft.intervalDays) || 7);
+              record.rescheduleFrom = formDraft.rescheduleFrom;
+            }
+            await add(COL, record);
+            formDraft = { title: '', kind: 'recurring', intervalDays: '7', rescheduleFrom: 'completion', dueValue: '', notes: '' };
+            render();
+          },
+        }, 'Add chore')
+      );
+
+      return formChildren;
+    }
+
+    render();
+  </script>
+</body>
+</html>

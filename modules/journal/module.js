@@ -20,6 +20,15 @@ async function report(from, to) {
   return `## 📔 Journal\n\n${sections.join('\n\n')}\n`;
 }
 
+async function history(from, to) {
+  const entries = await list(COL, { from, to });
+  const rows = entries
+    .slice()
+    .sort((a, b) => b.ts.localeCompare(a.ts))
+    .map((e) => ({ ts: e.ts, primary: e.title || 'Untitled entry', secondary: e.tags?.length ? e.tags.join(', ') : '' }));
+  return { rows };
+}
+
 export default {
   id: 'journal',
   title: 'Journal',
@@ -27,4 +36,5 @@ export default {
   path: './modules/journal/page.html',
   today,
   report,
+  history,
 };

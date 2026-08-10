@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>French</title>
+  <title>Language</title>
   <meta name="theme-color" content="#101114" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="../../manifest.json" />
@@ -14,8 +14,11 @@
   <div class="page">
     <div id="banner-root"></div>
     <div>
-      <a class="back-link" href="../../index.html">← Home</a>
-      <h1>French</h1>
+      <div class="page-header-row">
+        <a class="back-link" href="../../index.html">← Home</a>
+        <a class="history-link" href="../../history.html?module=lang">History →</a>
+      </div>
+      <h1>Language</h1>
     </div>
     <div id="app-root" class="stack"></div>
   </div>
@@ -23,28 +26,29 @@
   <script type="module">
     import { el } from '../../js/ui.js';
     import { rangeForPreset } from '../../js/dates.js';
-    import { list, add, getMeta, setMeta } from '../../js/store.js';
-    import { COL, SESSION_SIZE, directionForBox, leitnerUpdate, remainingSessionSlots, selectSession, getCards } from './module.js';
+    import { list, add } from '../../js/store.js';
+    import {
+      COL, SESSION_SIZE, LANGUAGES, directionForBox, leitnerUpdate,
+      remainingSessionSlots, selectSession, getActiveLanguages, getLangCards, setLangCards,
+    } from './module.js';
 
-    let sentencesCache = null;
-    async function loadSentences() {
-      if (!sentencesCache) {
-        const res = await fetch('../../data/french.json');
-        sentencesCache = await res.json();
+    let sentencesCache = {};
+    async function loadSentences(lang) {
+      if (!sentencesCache[lang]) {
+        const res = await fetch(`../../data/lang/${lang}.json`);
+        sentencesCache[lang] = await res.json();
       }
-      return sentencesCache;
+      return sentencesCache[lang];
     }
 
     // ---------- Speech synthesis ----------
-    // iOS ships French voices on-device — no network, no shipped audio. If
-    // none is present, audio controls stay hidden rather than failing
-    // silently on every reveal.
-    let frenchVoice = null;
-
-    function findFrenchVoice() {
+    // iOS ships voices for both languages on-device — no network, no shipped
+    // audio. If a language's voice is missing, audio controls stay hidden
+    // rather than failing silently on every reveal.
+    function findVoiceFor(speechLang) {
       if (!('speechSynthesis' in window)) return null;
-      const voices = speechSynthesis.getVoices();
-      return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('fr')) || null;
+      const prefix = speechLang.split('-')[0].toLowerCase();
+      return speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix)) || null;
     }
 
     function initVoices() {
@@ -53,9 +57,7 @@
           resolve();
           return;
         }
-        const found = findFrenchVoice();
-        if (found) {
-          frenchVoice = found;
+        if (speechSynthesis.getVoices().length > 0) {
           resolve();
           return;
         }
@@ -63,7 +65,6 @@
         const finish = () => {
           if (settled) return;
           settled = true;
-          frenchVoice = findFrenchVoice();
           resolve();
         };
         speechSynthesis.addEventListener('voiceschanged', finish, { once: true });
@@ -71,22 +72,25 @@
       });
     }
 
-    function speakFrench(text) {
-      if (!frenchVoice) return;
+    function speak(text, speechLang) {
+      const voice = findVoiceFor(speechLang);
+      if (!voice) return;
       speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
-      utter.voice = frenchVoice;
-      utter.lang = 'fr-FR';
+      utter.voice = voice;
+      utter.lang = speechLang;
       speechSynthesis.speak(utter);
     }
 
     // ---------- Session state ----------
 
+    let activeLangs = [];
+    let currentLang = 'fr';
     let state = { phase: 'loading' };
 
-    async function isDailyCapReached() {
+    async function isDailyCapReached(lang) {
       const { from, to } = rangeForPreset('today');
-      const reviewsToday = await list(COL, { from, to });
+      const reviewsToday = (await list(COL, { from, to })).filter((r) => r.lang === lang);
       return reviewsToday.length >= SESSION_SIZE;
     }
 
@@ -97,21 +101,23 @@
     }
 
     async function boot() {
+      activeLangs = await getActiveLanguages();
+      currentLang = activeLangs[0];
       await initVoices();
       await startSession();
     }
 
     async function startSession() {
-      if (await isDailyCapReached()) {
+      if (await isDailyCapReached(currentLang)) {
         state = { phase: 'daily-cap' };
         render();
         return;
       }
 
-      const sentences = await loadSentences();
-      const cards = await getCards();
+      const sentences = await loadSentences(currentLang);
+      const cards = await getLangCards(currentLang);
       const { from, to } = rangeForPreset('today');
-      const reviewsToday = await list(COL, { from, to });
+      const reviewsToday = (await list(COL, { from, to })).filter((r) => r.lang === currentLang);
       const remaining = remainingSessionSlots(reviewsToday.length);
       const sessionIds = selectSession(sentences, cards, remaining);
 
@@ -136,6 +142,14 @@
       render();
     }
 
+    function switchLang(lang) {
+      if (lang === currentLang) return;
+      currentLang = lang;
+      state = { phase: 'loading' };
+      render();
+      startSession();
+    }
+
     function currentSentence() {
       const id = state.sessionIds[state.sessionIndex];
       return state.sentenceMap.get(id);
@@ -144,7 +158,7 @@
     function reveal() {
       state.revealed = true;
       render();
-      speakFrench(currentSentence().fr);
+      speak(currentSentence()[currentLang], LANGUAGES[currentLang].speechLang);
     }
 
     async function grade(result) {
@@ -154,14 +168,14 @@
       const seen = (existing?.seen || 0) + 1;
       const newCards = { ...state.cards, [sentence.id]: { box, dueAt, seen } };
 
-      await setMeta('frenchCards', newCards);
-      await add(COL, { sentenceId: sentence.id, box, direction: state.direction, result });
+      await setLangCards(currentLang, newCards);
+      await add(COL, { sentenceId: sentence.id, lang: currentLang, box, direction: state.direction, result });
 
       state.cards = newCards;
 
       const nextIndex = state.sessionIndex + 1;
       if (nextIndex >= state.sessionIds.length) {
-        if (await isDailyCapReached()) {
+        if (await isDailyCapReached(currentLang)) {
           state = { phase: 'daily-cap' };
           render();
         } else {
@@ -180,17 +194,30 @@
 
     // ---------- Render ----------
 
+    function renderLangSwitcher() {
+      if (activeLangs.length < 2) return null;
+      return el(
+        'div',
+        { class: 'tabs' },
+        activeLangs.map((lang) => {
+          const btn = el('button', { class: 'tab', onclick: () => switchLang(lang) }, `${LANGUAGES[lang].flag} ${LANGUAGES[lang].name}`);
+          btn.classList.toggle('active', lang === currentLang);
+          return btn;
+        })
+      );
+    }
+
     function renderDailyCapCard() {
       return el('div', { class: 'card' }, [
         el('h2', {}, 'Done for today'),
-        el('p', { class: 'tile-today' }, "You've used today's cards. Come back tomorrow."),
+        el('p', { class: 'tile-today' }, `You've used today's ${LANGUAGES[currentLang].name} cards. Come back tomorrow.`),
       ]);
     }
 
     function renderExhaustedCard() {
       return el('div', { class: 'card' }, [
         el('h2', {}, 'Nothing due'),
-        el('p', { class: 'tile-today' }, "Every sentence has been introduced and nothing is due yet. Check back later."),
+        el('p', { class: 'tile-today' }, 'Every sentence has been introduced and nothing is due yet. Check back later.'),
       ]);
     }
 
@@ -198,6 +225,10 @@
       const root = document.getElementById('app-root');
       root.innerHTML = '';
 
+      const switcher = renderLangSwitcher();
+      if (switcher) root.append(switcher);
+
+      if (state.phase === 'loading') return;
       if (state.phase === 'daily-cap') {
         root.append(renderDailyCapCard());
         return;
@@ -211,20 +242,20 @@
       const sentence = currentSentence();
       root.append(el('p', { class: 'tile-today' }, `Card ${state.sessionIndex + 1} of ${state.sessionIds.length}`));
 
-      const frontText = state.direction === 'recognition' ? sentence.fr : sentence.pt;
-      const backText = state.direction === 'recognition' ? sentence.pt : sentence.fr;
+      const frontText = state.direction === 'recognition' ? sentence[currentLang] : sentence.pt;
+      const backText = state.direction === 'recognition' ? sentence.pt : sentence[currentLang];
 
       const cardChildren = [el('div', { class: 'sentence-text' }, frontText)];
 
       if (state.revealed) {
         cardChildren.push(el('div', { class: 'sentence-text-secondary' }, backText));
-        if (frenchVoice) {
+        if (findVoiceFor(LANGUAGES[currentLang].speechLang)) {
           cardChildren.push(
             el('button', {
               class: 'speaker-btn',
               onclick: (e) => {
                 e.stopPropagation();
-                speakFrench(sentence.fr);
+                speak(sentence[currentLang], LANGUAGES[currentLang].speechLang);
               },
             }, '🔊 Replay')
           );

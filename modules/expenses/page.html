@@ -14,7 +14,10 @@
   <div class="page">
     <div id="banner-root"></div>
     <div>
-      <a class="back-link" href="../../index.html">← Home</a>
+      <div class="page-header-row">
+        <a class="back-link" href="../../index.html">← Home</a>
+        <a class="history-link" href="../../history.html?module=expenses">History →</a>
+      </div>
       <h1>Expenses</h1>
     </div>
 
@@ -24,7 +27,7 @@
       <button id="next-month" class="icon-btn" aria-label="Next month">→</button>
     </div>
 
-    <div class="stat-row" id="totals-row"></div>
+    <div id="totals" class="stack"></div>
     <div id="combined-row"></div>
     <div id="breakdown" class="stack"></div>
 
@@ -35,6 +38,10 @@
 
     <div class="bottom-bar">
       <div class="card">
+        <div class="tabs" id="type-tabs">
+          <button class="tab" data-type="expense">Expense</button>
+          <button class="tab" data-type="income">Income</button>
+        </div>
         <div class="field-row">
           <input id="amount-input" type="number" inputmode="decimal" placeholder="Amount" />
           <select id="currency-select">
@@ -43,6 +50,7 @@
           </select>
         </div>
         <input id="category-input" type="text" placeholder="Category (optional)" />
+        <select id="income-category-select" hidden></select>
         <input id="note-input" type="text" placeholder="Note (optional)" />
         <button id="add-btn" class="btn-primary btn-block">Add expense</button>
       </div>
@@ -51,12 +59,13 @@
 
   <script type="module">
     import { list, add, remove, getSettings } from '../../js/store.js';
-    import { formatMoney } from './module.js';
+    import { formatMoney, formatNet, totalsByCurrency, INCOME_CATEGORIES } from './module.js';
     import { el } from '../../js/ui.js';
     import { startOfLocalMonth, addMonths, endOfLocalMonth, rangeToISO, monthLabel, formatLocalDate } from '../../js/dates.js';
 
     const COL = 'expenses';
     let monthOffset = 0;
+    let entryType = 'expense';
 
     function currentMonthBase() {
       return addMonths(startOfLocalMonth(new Date()), monthOffset);
@@ -65,13 +74,6 @@
     function monthRange() {
       const base = currentMonthBase();
       return rangeToISO(base, endOfLocalMonth(base));
-    }
-
-    function sumByCurrency(entries) {
-      return entries.reduce((totals, e) => {
-        totals[e.currency] = (totals[e.currency] || 0) + e.amount;
-        return totals;
-      }, {});
     }
 
     function categoryBreakdown(entries) {
@@ -87,38 +89,45 @@
       document.getElementById('month-label').textContent = monthLabel(currentMonthBase());
       const { from, to } = monthRange();
       const entries = (await list(COL, { from, to })).slice().sort((a, b) => b.ts.localeCompare(a.ts));
-      const totals = sumByCurrency(entries);
+      const totals = totalsByCurrency(entries);
 
-      const totalsRow = document.getElementById('totals-row');
-      totalsRow.innerHTML = '';
-      totalsRow.append(
-        el('div', { class: 'stat' }, [
-          el('div', { class: 'stat-value' }, formatMoney(totals.BRL || 0, 'BRL')),
-          el('div', { class: 'stat-label' }, 'BRL'),
-        ]),
-        el('div', { class: 'stat' }, [
-          el('div', { class: 'stat-value' }, formatMoney(totals.USD || 0, 'USD')),
-          el('div', { class: 'stat-label' }, 'USD'),
-        ])
-      );
+      const totalsEl = document.getElementById('totals');
+      totalsEl.innerHTML = '';
+      const currenciesPresent = ['BRL', 'USD'].filter((c) => totals[c]);
+      if (currenciesPresent.length === 0) {
+        totalsEl.append(el('p', { class: 'empty-state' }, 'Nothing this month.'));
+      }
+      for (const currency of currenciesPresent) {
+        const t = totals[currency];
+        totalsEl.append(
+          el('div', { class: 'card' }, [
+            el('h2', {}, currency),
+            el('div', { class: 'row' }, [el('span', { class: 'row-label' }, 'Income'), el('span', { class: 'row-value' }, formatMoney(t.income, currency))]),
+            el('div', { class: 'row' }, [el('span', { class: 'row-label' }, 'Expenses'), el('span', { class: 'row-value' }, formatMoney(t.expense, currency))]),
+            el('div', { class: 'row' }, [el('span', { class: 'row-label' }, 'Net'), el('span', { class: 'row-value' }, formatNet(t.net, currency))]),
+          ])
+        );
+      }
 
       const combinedRow = document.getElementById('combined-row');
       combinedRow.innerHTML = '';
       const settings = await getSettings();
       if (settings.usdBrlRate) {
-        const combined = (totals.USD || 0) + (totals.BRL || 0) / settings.usdBrlRate;
+        const netBRL = totals.BRL?.net || 0;
+        const netUSD = totals.USD?.net || 0;
+        const combined = netUSD + netBRL / settings.usdBrlRate;
         combinedRow.append(
-          el('p', { class: 'tile-today' }, `≈ ${formatMoney(combined, 'USD')} combined (approx, using manual rate)`)
+          el('p', { class: 'tile-today' }, `${formatNet(combined, 'USD')} combined net (approx, using manual rate)`)
         );
       }
 
       const breakdownEl = document.getElementById('breakdown');
       breakdownEl.innerHTML = '';
       for (const currency of ['BRL', 'USD']) {
-        const currencyEntries = entries.filter((e) => e.currency === currency);
-        if (currencyEntries.length === 0) continue;
-        const card = el('div', { class: 'card' }, [el('h2', {}, `${currency} by category`)]);
-        for (const [category, amount] of categoryBreakdown(currencyEntries)) {
+        const expenseEntries = entries.filter((e) => e.currency === currency && e.type !== 'income');
+        if (expenseEntries.length === 0) continue;
+        const card = el('div', { class: 'card' }, [el('h2', {}, `${currency} expenses by category`)]);
+        for (const [category, amount] of categoryBreakdown(expenseEntries)) {
           card.append(
             el('div', { class: 'row' }, [
               el('span', { class: 'row-label' }, category),
@@ -132,18 +141,19 @@
       const listEl = document.getElementById('list');
       listEl.innerHTML = '';
       if (entries.length === 0) {
-        listEl.append(el('p', { class: 'empty-state' }, 'No expenses this month.'));
+        listEl.append(el('p', { class: 'empty-state' }, 'No transactions this month.'));
         return;
       }
       for (const entry of entries) {
-        const title = entry.category
-          ? `${formatMoney(entry.amount, entry.currency)} · ${entry.category}`
-          : formatMoney(entry.amount, entry.currency);
+        const isIncome = entry.type === 'income';
+        const sign = isIncome ? '+' : '−';
+        const amountText = `${sign}${formatMoney(entry.amount, entry.currency)}`;
+        const title = entry.category ? `${amountText} · ${entry.category}` : amountText;
         const meta = [formatLocalDate(entry.ts), entry.note].filter(Boolean).join(' — ');
         listEl.append(
           el('div', { class: 'list-item' }, [
             el('div', { class: 'list-item-main' }, [
-              el('span', { class: 'list-item-title' }, title),
+              el('span', { class: `list-item-title ${isIncome ? 'amount-income' : ''}` }, title),
               el('span', { class: 'list-item-meta' }, meta),
             ]),
             el('button', {
@@ -168,6 +178,28 @@
       render();
     });
 
+    const incomeCategorySelect = document.getElementById('income-category-select');
+    for (const c of INCOME_CATEGORIES) {
+      incomeCategorySelect.append(el('option', { value: c }, c));
+    }
+
+    function renderTypeTabs() {
+      document.querySelectorAll('#type-tabs .tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.type === entryType);
+      });
+      document.getElementById('category-input').hidden = entryType !== 'expense';
+      document.getElementById('income-category-select').hidden = entryType !== 'income';
+      document.getElementById('add-btn').textContent = entryType === 'income' ? 'Add income' : 'Add expense';
+    }
+
+    document.querySelectorAll('#type-tabs .tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        entryType = btn.dataset.type;
+        renderTypeTabs();
+      });
+    });
+    renderTypeTabs();
+
     document.getElementById('add-btn').addEventListener('click', async () => {
       const amountInput = document.getElementById('amount-input');
       const currencySelect = document.getElementById('currency-select');
@@ -175,10 +207,12 @@
       const noteInput = document.getElementById('note-input');
       const amount = Number(amountInput.value);
       if (!amount || amount <= 0) return;
+      const category = entryType === 'income' ? incomeCategorySelect.value : categoryInput.value.trim() || undefined;
       await add(COL, {
         amount,
         currency: currencySelect.value,
-        category: categoryInput.value.trim() || undefined,
+        type: entryType,
+        category,
         note: noteInput.value.trim() || undefined,
       });
       amountInput.value = '';
