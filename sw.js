@@ -1,5 +1,5 @@
 // Cache-first app shell. Bump CACHE_VERSION whenever a shell file changes.
-const CACHE_VERSION = 'v12';
+const CACHE_VERSION = 'v14';
 const CACHE_NAME = `personal-app-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -18,6 +18,7 @@ const APP_SHELL = [
   './js/timer.js',
   './js/chart.js',
   './js/chessboard.js',
+  './js/pieces.js',
   './js/chorddiagram.js',
   './js/metronome.js',
   './js/vendor/idb-keyval.js',

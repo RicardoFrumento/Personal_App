@@ -14,27 +14,41 @@
   <div class="page">
     <div id="banner-root"></div>
     <div>
-      <a class="back-link" href="../../index.html">← Home</a>
+      <div class="page-header-row">
+        <a class="back-link" href="../../index.html">← Home</a>
+        <a class="history-link" href="../../history.html?module=guitar">History →</a>
+      </div>
       <h1>Guitar</h1>
     </div>
 
     <div class="tabs" id="nav-tabs">
       <button class="tab" data-hash="#chords">Chords</button>
-      <button class="tab" data-hash="#metronome">Metronome</button>
+      <button class="tab" data-hash="#metronome">Metro</button>
+      <button class="tab" data-hash="#changes">Changes</button>
+      <button class="tab" data-hash="#trainer">Trainer</button>
+      <button class="tab" data-hash="#practice">Practice</button>
     </div>
 
     <div id="view-chords" class="stack"></div>
     <div id="view-metronome" class="stack" hidden></div>
+    <div id="view-changes" class="stack" hidden></div>
+    <div id="view-trainer" class="stack" hidden></div>
+    <div id="view-practice" class="stack" hidden></div>
   </div>
 
   <script type="module">
     import { el } from '../../js/ui.js';
     import { renderChordDiagram } from '../../js/chorddiagram.js';
     import { createMetronome } from '../../js/metronome.js';
+    import { createTimer, formatDuration } from '../../js/timer.js';
+    import { renderChart } from '../../js/chart.js';
+    import { add, list } from '../../js/store.js';
+    import { rangeForPreset, formatLocalTime } from '../../js/dates.js';
+    import { COL, PRACTICE_PAIRS, pickWeightedPair, personalBest, lastAttempts } from './module.js';
 
     // ---------- Router ----------
 
-    const HASHES = ['#chords', '#metronome'];
+    const HASHES = ['#chords', '#metronome', '#changes', '#trainer', '#practice'];
 
     function currentHash() {
       return HASHES.includes(location.hash) ? location.hash : '#chords';
@@ -47,8 +61,14 @@
       });
       document.getElementById('view-chords').hidden = hash !== '#chords';
       document.getElementById('view-metronome').hidden = hash !== '#metronome';
+      document.getElementById('view-changes').hidden = hash !== '#changes';
+      document.getElementById('view-trainer').hidden = hash !== '#trainer';
+      document.getElementById('view-practice').hidden = hash !== '#practice';
       if (hash === '#chords') renderChords();
       else if (hash === '#metronome') renderMetronome();
+      else if (hash === '#changes') renderChanges();
+      else if (hash === '#trainer') renderTrainer();
+      else if (hash === '#practice') renderPractice();
     }
 
     window.addEventListener('hashchange', route);
@@ -188,6 +208,486 @@
       renderMetronome();
     }
 
+    // ---------- One-minute changes (step 3) ----------
+
+    const CHANGES_DURATION_MS = 60000;
+
+    let changesState = { phase: 'idle' };
+    let changesWakeLock = null;
+    let changesTimerId = null;
+
+    async function requestChangesWakeLock() {
+      try {
+        if ('wakeLock' in navigator) changesWakeLock = await navigator.wakeLock.request('screen');
+      } catch {
+        changesWakeLock = null;
+      }
+    }
+
+    function releaseChangesWakeLock() {
+      try {
+        changesWakeLock?.release();
+      } catch {
+        // already released
+      }
+      changesWakeLock = null;
+    }
+
+    function pairLabel(pair) {
+      return `${pair[0]} ↔ ${pair[1]}`;
+    }
+
+    async function renderChanges() {
+      const container = document.getElementById('view-changes');
+      container.innerHTML = '';
+
+      if (changesState.phase === 'idle') {
+        const records = await list(COL);
+        changesState = { phase: 'ready', pair: pickWeightedPair(records) };
+      }
+
+      const chords = await loadChords();
+
+      if (changesState.phase === 'ready') {
+        const [nameA, nameB] = changesState.pair;
+        const chordA = chords.find((c) => c.name === nameA);
+        const chordB = chords.find((c) => c.name === nameB);
+        container.append(
+          el('div', { class: 'trainer-stage' }, [
+            el('h2', {}, 'One-minute changes'),
+            el('div', { class: 'field-row' }, [
+              el('div', { class: 'trainer-chord-big' }, [renderChordDiagram(chordA), el('div', { class: 'trainer-chord-name' }, chordA.name)]),
+              el('div', { class: 'trainer-chord-big' }, [renderChordDiagram(chordB), el('div', { class: 'trainer-chord-name' }, chordB.name)]),
+            ]),
+            el('button', { class: 'btn-primary btn-block', onclick: startChangesDrill }, 'Start 60s'),
+            el('button', {
+              class: 'btn-block',
+              onclick: () => {
+                changesState = { phase: 'idle' };
+                renderChanges();
+              },
+            }, 'Pick a different pair'),
+          ])
+        );
+        return;
+      }
+
+      if (changesState.phase === 'running') {
+        container.append(
+          el('div', { class: 'trainer-stage' }, [
+            el('div', { class: 'changes-count', id: 'changes-count' }, String(changesState.count)),
+            el('div', { class: 'changes-seconds', id: 'changes-seconds' }, `${changesState.secondsLeft}s left`),
+            el('button', {
+              class: 'tap-target-btn btn-primary',
+              onclick: () => {
+                changesState.count += 1;
+                const countEl = document.getElementById('changes-count');
+                if (countEl) countEl.textContent = String(changesState.count);
+              },
+            }, [
+              el('div', {}, 'Tap on every clean change'),
+              el('div', {}, pairLabel(changesState.pair)),
+            ]),
+          ])
+        );
+        return;
+      }
+
+      if (changesState.phase === 'result') {
+        const records = await list(COL);
+        const best = personalBest(records, changesState.pair);
+        const attempts = lastAttempts(records, changesState.pair, 10);
+        const sparkWrap = el('div', { class: 'chart-wrap' });
+        renderChart(sparkWrap, {
+          type: 'line',
+          series: [{ label: '', points: attempts.map((r) => ({ x: new Date(r.ts), y: r.count })) }],
+          mode: 'sparkline',
+        });
+        container.append(
+          el('div', { class: 'trainer-stage' }, [
+            el('h2', {}, pairLabel(changesState.pair)),
+            el('div', { class: 'changes-count' }, String(changesState.count)),
+            el('p', { class: 'tile-today' }, `Personal best: ${best}`),
+            sparkWrap,
+            el('button', {
+              class: 'btn-primary btn-block',
+              onclick: () => {
+                changesState = { phase: 'idle' };
+                renderChanges();
+              },
+            }, 'New pair'),
+          ])
+        );
+      }
+    }
+
+    function startChangesDrill() {
+      changesState = { phase: 'running', pair: changesState.pair, count: 0, secondsLeft: 60 };
+      renderChanges();
+      requestChangesWakeLock();
+      const startedAt = Date.now();
+      changesTimerId = setInterval(() => {
+        const secondsLeft = Math.max(0, Math.round((CHANGES_DURATION_MS - (Date.now() - startedAt)) / 1000));
+        changesState.secondsLeft = secondsLeft;
+        const secondsEl = document.getElementById('changes-seconds');
+        if (secondsEl) secondsEl.textContent = `${secondsLeft}s left`;
+        if (Date.now() - startedAt >= CHANGES_DURATION_MS) {
+          clearInterval(changesTimerId);
+          changesTimerId = null;
+          finishChangesDrill();
+        }
+      }, 200);
+    }
+
+    async function finishChangesDrill() {
+      releaseChangesWakeLock();
+      const { pair, count } = changesState;
+      await add(COL, { kind: 'changes', pair, count });
+      changesState = { phase: 'result', pair, count };
+      renderChanges();
+    }
+
+    // ---------- Chord trainer (step 4) ----------
+
+    const TRAINER_PRESETS = [
+      { label: 'I–V–vi–IV in G', chords: ['G', 'D', 'Em', 'C'] },
+      { label: 'vi–IV–I–V in C', chords: ['Am', 'F', 'C', 'G'] },
+    ];
+
+    let trainerState = { phase: 'setup', usingCustom: false, presetIndex: 0, customChords: [], bpm: 70, bars: 8 };
+    let trainerMetronome = null;
+    let trainerRun = null;
+
+    function activeTrainerChords() {
+      return trainerState.usingCustom ? trainerState.customChords : TRAINER_PRESETS[trainerState.presetIndex].chords;
+    }
+
+    function clampTrainerBpm(value) {
+      return Math.min(240, Math.max(40, Math.round(value)));
+    }
+
+    async function renderTrainer() {
+      const container = document.getElementById('view-trainer');
+      container.innerHTML = '';
+      const chords = await loadChords();
+
+      if (trainerState.phase === 'setup') {
+        container.append(await renderTrainerSetup(chords));
+        return;
+      }
+
+      if (trainerState.phase === 'running') {
+        container.append(
+          el('div', { class: 'trainer-stage' }, [
+            el('div', { class: 'trainer-chord-big', id: 'trainer-big-chord' }),
+            el('div', { class: 'trainer-countdown', id: 'trainer-countdown' }, '4'),
+            el('div', { class: 'trainer-next', id: 'trainer-next-chord' }),
+            el('div', { class: 'trainer-bar-label', id: 'trainer-bar-label' }, `Bar 1 of ${trainerRun.bars}`),
+            el('button', { class: 'btn-danger btn-block', onclick: () => finishTrainer(false) }, 'Stop'),
+          ])
+        );
+        updateTrainerDisplay();
+        return;
+      }
+
+      if (trainerState.phase === 'result') {
+        const { chords: runChords, bpm: runBpm, bars, completed } = trainerState.lastRun;
+        const records = await list(COL);
+        const bestForSet = records
+          .filter((r) => r.kind === 'trainer' && r.completed && r.chords.join('-') === runChords.join('-'))
+          .reduce((max, r) => Math.max(max, r.bpm), 0);
+        container.append(
+          el('div', { class: 'trainer-stage' }, [
+            el('h2', {}, runChords.join('–')),
+            completed
+              ? el('p', { class: 'tile-today' }, `Nailed all ${bars} bars at ${runBpm} BPM.`)
+              : el('p', { class: 'tile-today' }, `Lasted ${bars} bar${bars === 1 ? '' : 's'} at ${runBpm} BPM.`),
+            bestForSet > 0 ? el('p', { class: 'tile-today' }, `Best clean tempo for this set: ${bestForSet} BPM`) : null,
+            el('button', {
+              class: 'btn-primary btn-block',
+              onclick: () => {
+                trainerState = { ...trainerState, phase: 'setup' };
+                renderTrainer();
+              },
+            }, 'Back to setup'),
+          ])
+        );
+      }
+    }
+
+    async function renderTrainerSetup(chords) {
+      const presetSelect = el(
+        'select',
+        {},
+        [
+          ...TRAINER_PRESETS.map((p, i) => el('option', { value: String(i) }, p.label)),
+          el('option', { value: 'custom' }, 'Custom progression'),
+        ]
+      );
+      presetSelect.value = trainerState.usingCustom ? 'custom' : String(trainerState.presetIndex);
+      presetSelect.addEventListener('change', () => {
+        if (presetSelect.value === 'custom') {
+          trainerState = { ...trainerState, usingCustom: true };
+        } else {
+          trainerState = { ...trainerState, usingCustom: false, presetIndex: Number(presetSelect.value) };
+        }
+        renderTrainer();
+      });
+
+      const children = [presetSelect];
+
+      if (trainerState.usingCustom) {
+        const chipsRow = el(
+          'div',
+          { class: 'field-row' },
+          trainerState.customChords.map((name, i) =>
+            el('button', {
+              onclick: () => {
+                trainerState.customChords.splice(i, 1);
+                renderTrainer();
+              },
+            }, `${name} ✕`)
+          )
+        );
+        const chordSelect = el('select', {}, chords.map((c) => el('option', { value: c.name }, c.name)));
+        const addBtn = el('button', {
+          onclick: () => {
+            trainerState.customChords.push(chordSelect.value);
+            renderTrainer();
+          },
+        }, 'Add');
+        children.push(
+          el('p', { class: 'tile-today' }, 'Build a progression, in order. At least 2 chords.'),
+          chipsRow,
+          el('div', { class: 'field-row' }, [chordSelect, addBtn])
+        );
+      }
+
+      const bpmDisplay = el('div', { class: 'metronome-bpm' }, String(trainerState.bpm));
+      const minusBtn = el('button', {
+        onclick: () => {
+          trainerState.bpm = clampTrainerBpm(trainerState.bpm - 5);
+          bpmDisplay.textContent = String(trainerState.bpm);
+        },
+      }, '−5');
+      const plusBtn = el('button', {
+        onclick: () => {
+          trainerState.bpm = clampTrainerBpm(trainerState.bpm + 5);
+          bpmDisplay.textContent = String(trainerState.bpm);
+        },
+      }, '+5');
+      children.push(bpmDisplay, el('p', { class: 'metronome-bpm-label' }, 'BPM'), el('div', { class: 'field-row' }, [minusBtn, plusBtn]));
+
+      const barsRow = el('div', { class: 'quick-row' });
+      for (const n of [4, 8, 16, 32]) {
+        const btn = el('button', {
+          class: trainerState.bars === n ? 'btn-primary' : '',
+          onclick: () => {
+            trainerState.bars = n;
+            renderTrainer();
+          },
+        }, String(n));
+        barsRow.append(btn);
+      }
+      children.push(el('p', { class: 'tile-today' }, 'Bars'), barsRow);
+
+      const ready = activeTrainerChords().length >= 2;
+      children.push(
+        el('button', {
+          class: 'btn-primary btn-block',
+          disabled: !ready,
+          onclick: startTrainer,
+        }, ready ? 'Start' : 'Pick at least 2 chords')
+      );
+
+      return el('div', { class: 'card stack' }, children);
+    }
+
+    function startTrainer() {
+      const chords = activeTrainerChords();
+      if (chords.length < 2) return;
+
+      trainerRun = {
+        chords,
+        bpm: trainerState.bpm,
+        bars: trainerState.bars,
+        barNumber: 1,
+        beatsRemaining: 4,
+        firstBeatSeen: false,
+        lastRenderedChord: null,
+      };
+
+      trainerMetronome = createMetronome({
+        onBeat: (beatNumber, isDownbeat) => {
+          if (!trainerRun) return;
+          if (isDownbeat) {
+            if (!trainerRun.firstBeatSeen) {
+              trainerRun.firstBeatSeen = true;
+            } else {
+              trainerRun.barNumber += 1;
+              if (trainerRun.barNumber > trainerRun.bars) {
+                finishTrainer(true);
+                return;
+              }
+            }
+          }
+          trainerRun.beatsRemaining = 4 - beatNumber;
+          updateTrainerDisplay();
+        },
+      });
+
+      trainerState = { ...trainerState, phase: 'running' };
+      renderTrainer();
+      trainerMetronome.start({ bpm: trainerRun.bpm, beatsPerBar: 4 });
+    }
+
+    async function updateTrainerDisplay() {
+      if (!trainerRun) return;
+      const countdownEl = document.getElementById('trainer-countdown');
+      if (countdownEl) countdownEl.textContent = String(trainerRun.beatsRemaining);
+      const barLabelEl = document.getElementById('trainer-bar-label');
+      if (barLabelEl) barLabelEl.textContent = `Bar ${trainerRun.barNumber} of ${trainerRun.bars}`;
+
+      const currentName = trainerRun.chords[(trainerRun.barNumber - 1) % trainerRun.chords.length];
+      if (currentName === trainerRun.lastRenderedChord) return;
+      trainerRun.lastRenderedChord = currentName;
+
+      const nextName = trainerRun.chords[trainerRun.barNumber % trainerRun.chords.length];
+      const chords = await loadChords();
+      const currentChord = chords.find((c) => c.name === currentName);
+      const nextChord = chords.find((c) => c.name === nextName);
+
+      const bigWrap = document.getElementById('trainer-big-chord');
+      if (bigWrap && currentChord) {
+        bigWrap.innerHTML = '';
+        bigWrap.append(renderChordDiagram(currentChord), el('div', { class: 'trainer-chord-name' }, currentChord.name));
+      }
+      const nextWrap = document.getElementById('trainer-next-chord');
+      if (nextWrap && nextChord) {
+        nextWrap.innerHTML = '';
+        nextWrap.append(renderChordDiagram(nextChord), el('div', {}, `Next: ${nextChord.name}`));
+      }
+    }
+
+    async function finishTrainer(completed) {
+      if (!trainerRun) return;
+      trainerMetronome.stop();
+      const { chords, bpm: runBpm, bars: targetBars, barNumber } = trainerRun;
+      const bars = completed ? targetBars : barNumber;
+      await add(COL, { kind: 'trainer', chords, bpm: runBpm, bars, completed });
+      trainerState = { ...trainerState, phase: 'result', lastRun: { chords, bpm: runBpm, bars, completed } };
+      trainerRun = null;
+      renderTrainer();
+    }
+
+    // ---------- Practice log (step 5) ----------
+
+    const PRACTICE_SAFETY_CAP_MS = 4 * 60 * 60 * 1000; // 4h ceiling; a session this long auto-logs
+    let practiceStartMeta = null;
+
+    const practiceTimer = createTimer('guitar-practice', {
+      onTick: (remainingMs) => {
+        const valueEl = document.getElementById('practice-time-value');
+        if (valueEl) valueEl.textContent = formatDuration(PRACTICE_SAFETY_CAP_MS - remainingMs);
+      },
+      onComplete: async () => {
+        await logPracticeSession(PRACTICE_SAFETY_CAP_MS);
+        renderPracticeIdle();
+      },
+    });
+
+    async function logPracticeSession(durationMs) {
+      const meta = practiceStartMeta || {};
+      await add(COL, { kind: 'practice', durationMs, bpm: meta.bpm, note: meta.note });
+      practiceStartMeta = null;
+    }
+
+    // createTimer.start() writes its persisted state after an internal
+    // `await` (an iOS audio-unlock play/pause round trip), so isRunning()
+    // is still false for a tick after start() is called. Render the running
+    // panel directly on the transition instead of re-deriving from
+    // isRunning() immediately afterward — that race left the UI stuck on
+    // the idle form while a timer was actually running underneath it.
+    function renderPracticeIdle() {
+      const container = document.getElementById('view-practice');
+      container.innerHTML = '';
+      const bpmInput = el('input', { type: 'number', inputmode: 'numeric', placeholder: 'BPM (optional)' });
+      const noteInput = el('textarea', { placeholder: 'What did you work on? (optional)' });
+      container.append(
+        el('div', { class: 'card stack' }, [
+          bpmInput,
+          noteInput,
+          el('button', {
+            class: 'btn-primary btn-block',
+            onclick: () => {
+              practiceStartMeta = { bpm: Number(bpmInput.value) || undefined, note: noteInput.value.trim() || undefined };
+              practiceTimer.start(PRACTICE_SAFETY_CAP_MS);
+              renderPracticeRunning();
+            },
+          }, 'Start practice'),
+        ])
+      );
+      appendPracticeToday(container);
+    }
+
+    function renderPracticeRunning() {
+      const container = document.getElementById('view-practice');
+      container.innerHTML = '';
+      const elapsed = PRACTICE_SAFETY_CAP_MS - practiceTimer.remainingMs();
+      container.append(
+        el('div', { class: 'card timer-card' }, [
+          el('div', { class: 'timer-value', id: 'practice-time-value' }, formatDuration(elapsed)),
+          el('button', {
+            class: 'btn-danger btn-block',
+            onclick: async () => {
+              const remaining = practiceTimer.remainingMs();
+              practiceTimer.stop();
+              await logPracticeSession(PRACTICE_SAFETY_CAP_MS - remaining);
+              renderPracticeIdle();
+            },
+          }, 'Stop'),
+        ])
+      );
+      appendPracticeToday(container);
+    }
+
+    function appendPracticeToday(container) {
+      container.append(el('h2', {}, 'Today'));
+      const todayList = el('div', { class: 'list', id: 'practice-today-list' });
+      container.append(todayList);
+      renderPracticeToday();
+    }
+
+    function renderPractice() {
+      if (practiceTimer.isRunning()) renderPracticeRunning();
+      else renderPracticeIdle();
+    }
+
+    async function renderPracticeToday() {
+      const listEl = document.getElementById('practice-today-list');
+      if (!listEl) return;
+      const { from, to } = rangeForPreset('today');
+      const records = (await list(COL, { from, to })).filter((r) => r.kind === 'practice').slice().reverse();
+      listEl.innerHTML = '';
+      if (records.length === 0) {
+        listEl.append(el('p', { class: 'empty-state' }, 'No practice sessions today.'));
+        return;
+      }
+      for (const r of records) {
+        listEl.append(
+          el('div', { class: 'list-item' }, [
+            el('div', { class: 'list-item-main' }, [
+              el('span', { class: 'list-item-title' }, `${Math.round(r.durationMs / 60000)} min${r.bpm ? ` · ${r.bpm} BPM` : ''}`),
+              el('span', { class: 'list-item-meta' }, [formatLocalTime(r.ts), r.note].filter(Boolean).join(' — ')),
+            ]),
+          ])
+        );
+      }
+    }
+
+    // ---------- Init ----------
+
+    practiceTimer.resume();
     route();
   </script>
 </body>

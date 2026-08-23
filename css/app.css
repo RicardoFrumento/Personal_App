@@ -493,6 +493,30 @@ label {
   color: var(--accent-text);
 }
 
+/* Report page: per-module include/exclude chips */
+.toggle-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.toggle-chip {
+  min-height: var(--tap);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-dim);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.toggle-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
 .field-row {
   display: flex;
   gap: var(--space-2);
@@ -740,18 +764,21 @@ label {
   opacity: 0.6;
 }
 
+.board-piece-white,
+.board-piece-black {
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+}
+
 .board-piece-white {
   fill: #f5f5f0;
   stroke: #14151a;
-  stroke-width: 0.5px;
-  paint-order: stroke fill;
 }
 
 .board-piece-black {
   fill: #14151a;
   stroke: #f5f5f0;
-  stroke-width: 1.4px;
-  paint-order: stroke fill;
 }
 
 button:disabled,
@@ -968,6 +995,77 @@ button:disabled,
 .beat-dot-downbeat-active {
   background: var(--danger);
   transform: scale(1.35);
+}
+
+/* One-minute changes drill */
+.tap-target-btn {
+  width: 100%;
+  min-height: 220px;
+  font-size: 20px;
+  font-weight: 700;
+  border-radius: var(--radius);
+}
+
+.changes-count {
+  font-size: 72px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.changes-seconds {
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 14px;
+  margin-top: calc(var(--space-3) * -1);
+}
+
+/* Chord trainer */
+.trainer-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  text-align: center;
+}
+
+.trainer-chord-big {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.trainer-chord-big .chord-diagram {
+  width: 160px;
+}
+
+.trainer-chord-name {
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.trainer-countdown {
+  font-size: 40px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+}
+
+.trainer-bar-label {
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
+.trainer-next {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-dim);
+}
+
+.trainer-next .chord-diagram {
+  width: 56px;
 }
 
 /* Income entries in the expenses transaction list */

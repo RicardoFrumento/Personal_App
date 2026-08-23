@@ -1,25 +1,26 @@
 // Inline SVG chessboard renderer. Takes a chess.js Chess instance (never a
 // raw FEN — piece placement always comes from chess.js's own .board(), we
-// don't parse FEN ourselves) and draws squares + Unicode piece glyphs.
-//
-// Unicode's "white" piece glyphs are hollow outlines and the "black" glyphs
-// are solid shapes. On a dark board a naive single fill color makes both
-// sides look identical (a solid black glyph filled white looks exactly like
-// a white glyph filled white). White pieces get a light fill with a dark
-// stroke; black pieces get a dark fill with a light stroke, so both stay
-// legible and distinguishable against either square color.
+// don't parse FEN ourselves) and draws squares + vector piece shapes (see
+// pieces.js — both colors share one shape per piece type, so a white pawn
+// and a black pawn are geometrically identical). White pieces get a light
+// fill with a dark stroke; black pieces get a dark fill with a light
+// stroke, so both stay legible and distinguishable against either square
+// color.
+
+import { PIECE_VIEWBOX, buildPieceGraphic } from './pieces.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 export const BOARD_SIZE = 400;
 
-const PIECE_GLYPHS = {
-  w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
-  b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' },
-};
-
 function isLightSquare(file, rank) {
   return (FILES.indexOf(file) + rank) % 2 === 0;
+}
+
+// Piece shapes are authored in a 45x45 viewBox (see pieces.js); this places
+// that box's top-left at a cell's top-left and scales it to fill the cell.
+function pieceTransform(x, y, cell) {
+  return `translate(${x},${y}) scale(${cell / PIECE_VIEWBOX})`;
 }
 
 // chess.js Chess instance -> board (Board), orientation: 'w' | 'b',
@@ -85,17 +86,13 @@ export function renderBoard(chess, {
 
       const piece = pieceAt[sq];
       if (piece) {
-        const text = document.createElementNS(SVG_NS, 'text');
-        text.setAttribute('x', String(x + cell / 2));
-        text.setAttribute('y', String(y + cell / 2 + cell * 0.05));
-        text.setAttribute('text-anchor', 'middle');
-        text.setAttribute('dominant-baseline', 'central');
-        text.setAttribute('font-size', String(cell * 0.72));
-        text.setAttribute('class', piece.color === 'w' ? 'board-piece-white' : 'board-piece-black');
-        text.setAttribute('data-square', sq);
-        text.style.pointerEvents = 'none';
-        text.textContent = PIECE_GLYPHS[piece.color][piece.type];
-        svg.append(text);
+        const g = document.createElementNS(SVG_NS, 'g');
+        g.setAttribute('transform', pieceTransform(x, y, cell));
+        g.setAttribute('class', piece.color === 'w' ? 'board-piece-white' : 'board-piece-black');
+        g.setAttribute('data-square', sq);
+        g.style.pointerEvents = 'none';
+        g.append(buildPieceGraphic(piece.type));
+        svg.append(g);
       }
     });
   });
@@ -122,4 +119,16 @@ export function squareXY(square, orientation = 'w', size = BOARD_SIZE) {
   const colIdx = displayFiles.indexOf(file);
   const rowIdx = displayRanks.indexOf(rank);
   return { x: colIdx * cell + cell / 2, y: rowIdx * cell + cell / 2 };
+}
+
+// The transform attribute a piece <g> needs to sit on `square`. Used both
+// by renderBoard (indirectly, via pieceTransform above) and by callers
+// animating a piece to a new square (see modules/chess/page.html) — setting
+// this same attribute mid-animation with a CSS `transition: transform`
+// declared animates it, since SVG's `transform` presentation attribute
+// participates in the CSS cascade.
+export function pieceTransformForSquare(square, orientation = 'w', size = BOARD_SIZE) {
+  const { x, y } = squareXY(square, orientation, size);
+  const cell = size / 8;
+  return pieceTransform(x - cell / 2, y - cell / 2, cell);
 }

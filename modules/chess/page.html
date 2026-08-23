@@ -25,7 +25,7 @@
 
   <script type="module">
     import { Chess } from '../../js/vendor/chess.js';
-    import { renderBoard, squareXY } from '../../js/chessboard.js';
+    import { renderBoard, pieceTransformForSquare } from '../../js/chessboard.js';
     import { el } from '../../js/ui.js';
     import { rangeForPreset } from '../../js/dates.js';
     import { list, add, setMeta, getSettings } from '../../js/store.js';
@@ -133,19 +133,16 @@
     function animateSlide(from, to) {
       return new Promise((resolve) => {
         const svg = document.querySelector('#board-container svg');
-        const pieceEl = svg?.querySelector(`text[data-square="${from}"]`);
+        const pieceEl = svg?.querySelector(`g[data-square="${from}"]`);
         if (!pieceEl) {
           resolve();
           return;
         }
-        const p1 = squareXY(from, state.orientation);
-        const p2 = squareXY(to, state.orientation);
-        const dx = p2.x - p1.x;
-        const dy = p2.y - p1.y;
+        const targetTransform = pieceTransformForSquare(to, state.orientation);
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             pieceEl.style.transition = 'transform 280ms ease-in-out';
-            pieceEl.style.transform = `translate(${dx}px, ${dy}px)`;
+            pieceEl.setAttribute('transform', targetTransform);
           });
         });
         setTimeout(resolve, 300);

@@ -33,6 +33,12 @@
     </div>
 
     <div class="card">
+      <h2>Modules</h2>
+      <p class="tile-today">Pick which cards to include — deselect the rest to export just one, e.g. Gym, for an AI review.</p>
+      <div class="toggle-grid" id="module-toggles"></div>
+    </div>
+
+    <div class="card">
       <pre id="report-output" class="report-output"></pre>
     </div>
 
@@ -53,6 +59,39 @@
     let customFrom = '';
     let customTo = '';
     let currentReport = '';
+    const selectedModuleIds = new Set(modules.map((m) => m.id));
+
+    function renderModuleToggles() {
+      const root = document.getElementById('module-toggles');
+      root.innerHTML = '';
+      for (const mod of modules) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toggle-chip';
+        btn.textContent = `${mod.icon} ${mod.title}`;
+        btn.classList.toggle('active', selectedModuleIds.has(mod.id));
+        btn.addEventListener('click', () => {
+          if (selectedModuleIds.has(mod.id)) selectedModuleIds.delete(mod.id);
+          else selectedModuleIds.add(mod.id);
+          btn.classList.toggle('active', selectedModuleIds.has(mod.id));
+          renderReport();
+        });
+        root.append(btn);
+      }
+    }
+
+    function selectedModules() {
+      return modules.filter((m) => selectedModuleIds.has(m.id));
+    }
+
+    // 'report-2026-08-22.md' for everything, 'report-gym-2026-08-22.md' when
+    // exactly one module is selected — so a file dragged into an AI chat is
+    // self-explanatory without opening it.
+    function reportFilename() {
+      const selected = selectedModules();
+      const suffix = selected.length === 1 ? `-${selected[0].id}` : '';
+      return `report${suffix}-${localDateKey(nowISO())}.md`;
+    }
 
     function activeRange() {
       if (preset === 'custom') {
@@ -71,7 +110,7 @@
         return;
       }
       const sections = [];
-      for (const mod of modules) {
+      for (const mod of selectedModules()) {
         const section = await mod.report(range.from, range.to);
         if (section) sections.push(section);
       }
@@ -117,7 +156,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `report-${localDateKey(nowISO())}.md`;
+      a.download = reportFilename();
       document.body.append(a);
       a.click();
       a.remove();
@@ -130,13 +169,16 @@
       shareBtn.addEventListener('click', async () => {
         if (!currentReport) return;
         try {
-          await navigator.share({ text: currentReport, title: 'Report' });
+          const selected = selectedModules();
+          const title = selected.length === 1 ? `${selected[0].title} report` : 'Report';
+          await navigator.share({ text: currentReport, title });
         } catch (err) {
           // user cancelled share sheet — nothing to do
         }
       });
     }
 
+    renderModuleToggles();
     setPreset('today');
   </script>
 </body>
