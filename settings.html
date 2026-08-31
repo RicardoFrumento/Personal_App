@@ -98,7 +98,7 @@
   </div>
 
   <script type="module">
-    import { dump, restore, list, add, getSettings, updateSettings, init as initStore, CURRENT_SCHEMA_VERSION } from './js/store.js';
+    import { dump, restore, list, addMany, getSettings, updateSettings, setMeta, init as initStore, CURRENT_SCHEMA_VERSION } from './js/store.js';
     import { formatBytes, confirmDialog, showBanner } from './js/ui.js';
     import { localDateKey, nowISO } from './js/dates.js';
 
@@ -205,6 +205,7 @@
     document.getElementById('download-btn').addEventListener('click', async () => {
       const { json, filename } = await buildExport();
       downloadBlob(new Blob([json], { type: 'application/json' }), filename);
+      await setMeta('lastExportAt', nowISO());
     });
 
     const shareBtn = document.getElementById('share-btn');
@@ -216,6 +217,7 @@
         if (navigator.canShare({ files: [file] })) {
           try {
             await navigator.share({ files: [file], title: 'Personal App backup' });
+            await setMeta('lastExportAt', nowISO());
           } catch (err) {
             // user cancelled share sheet — nothing to do
           }
@@ -271,14 +273,11 @@
       for (const [col, records] of Object.entries(pendingImport.collections)) {
         const existing = await list(col);
         const existingIds = new Set(existing.map((r) => r.id));
-        for (const rec of records) {
-          if (!existingIds.has(rec.id)) {
-            await add(col, rec);
-          }
-        }
+        const toAdd = records.filter((rec) => !existingIds.has(rec.id));
+        if (toAdd.length > 0) await addMany(col, toAdd);
       }
       // Merge only adds new records — it must not also silently overwrite
-      // current settings (water goal, FX rate, ...) the way replace-all does.
+      // current settings (water goal, chess cap, ...) the way replace-all does.
       document.getElementById('import-status').textContent = 'Import complete. Data merged.';
       showBanner('Backup merged.');
       await renderStorageInfo();

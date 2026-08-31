@@ -49,8 +49,19 @@
     import {
       startOfLocalMonth, endOfLocalMonth, addMonths, monthLabel,
       startOfLocalYear, endOfLocalYear, addYears, yearLabel,
-      rangeToISO, formatLocalDate,
+      rangeToISO, formatLocalDate, groupByLocalDay, parseLocalDateInput,
     } from './js/dates.js';
+
+    // Modules to compare against mood on their own small chart, so the shape
+    // of each can be eyeballed against mood's shape without forcing them
+    // onto one shared (and misleading) y-axis. Deliberately just the four
+    // modules that generate a lightweight daily-count/amount signal.
+    const CORRELATION_MODULES = [
+      { col: 'water', icon: '💧', label: 'Water', valueFn: (e) => e.amountMl, type: 'bar', yLabel: 'mL' },
+      { col: 'focus', icon: '🎯', label: 'Focus', valueFn: (s) => s.durationMin, type: 'bar', yLabel: 'Minutes' },
+      { col: 'gym-sessions', icon: '🏋️', label: 'Gym', filterFn: (s) => !!s.endedAt, type: 'bar', yLabel: 'Sessions' },
+      { col: 'journal', icon: '📔', label: 'Journal', type: 'bar', yLabel: 'Entries' },
+    ];
 
     let mode = 'month';
     let anchor = new Date();
@@ -115,13 +126,42 @@
       }
 
       const moodHistory = await moodModule.history(from, to);
-      if (moodHistory.chart?.series?.some((s) => s.points.length > 0)) {
+      const moodPoints = moodHistory.chart?.series?.[0]?.points || [];
+      if (moodPoints.length > 0) {
         const chartWrap = el('div', { class: 'chart-wrap', style: 'width:100%' });
         result.push(
           el('div', { class: 'review-screen' }, [el('h2', {}, '🙂 Mood'), chartWrap])
         );
         // append first so it has layout before renderChart reads its size
         requestAnimationFrame(() => renderChart(chartWrap, moodHistory.chart));
+      }
+
+      if (moodPoints.length > 0) {
+        for (const m of CORRELATION_MODULES) {
+          let records = await list(m.col, { from, to });
+          if (m.filterFn) records = records.filter(m.filterFn);
+          if (records.length === 0) continue;
+
+          const byDay = groupByLocalDay(records, m.valueFn);
+          const days = [...byDay.keys()].sort();
+          const points = days.map((day) => ({ x: parseLocalDateInput(day), y: byDay.get(day) }));
+
+          const moodWrap = el('div', { class: 'chart-wrap', style: 'width:100%' });
+          const otherWrap = el('div', { class: 'chart-wrap', style: 'width:100%' });
+          result.push(
+            el('div', { class: 'review-screen' }, [
+              el('h2', {}, `🙂 Mood ↔ ${m.icon} ${m.label}`),
+              el('div', { class: 'review-highlight-label' }, 'Mood'),
+              moodWrap,
+              el('div', { class: 'review-highlight-label' }, m.label),
+              otherWrap,
+            ])
+          );
+          requestAnimationFrame(() => {
+            renderChart(moodWrap, { type: 'line', series: [{ label: 'Mood', points: moodPoints }], yLabel: 'Mood' });
+            renderChart(otherWrap, { type: m.type, series: [{ label: m.label, points }], yLabel: m.yLabel });
+          });
+        }
       }
 
       return result;

@@ -118,7 +118,7 @@ Used by both the focus timer and the gym rest timer.
 
 **journal** — dated entries, optional title, plain multi-line text, tags, full-text search across entries. `today()` → whether I've written today.
 
-**shopping** — items with checked state, optional quantity and category. "Clear checked" button. Persists across days; no daily reset. `today()` → `6 items · 2 done`.
+**shopping** — items with checked state, optional quantity and category, grouped into multiple named lists (a `list` field per item, list names in `meta:shoppingLists`; default list is "Shopping"). "Clear checked" button clears the active list. Persists across days; no daily reset. `today()` → `6 items · 2 done` (aggregated across all lists).
 
 **focus** — presets (25/5, 50/10) plus custom. Logs each completed session with an optional tag. Uses `timer.js`. `today()` → `3 sessions · 1h15`.
 
@@ -131,13 +131,9 @@ Used by both the focus timer and the gym rest timer.
 
 **reading** — books `{title, author, status: 'want' | 'reading' | 'done', pages, currentPage, rating, startedAt, finishedAt, notes}`. `today()` → current book and percent progress.
 
-## Modules to register as stubs (3)
+## Modules originally stubbed, since resolved
 
-Define the descriptor and the collection key, register them, render a "Not built yet" page, and return `''` from `report()`. Do not implement them.
-
-- **hours** — project hours log (will later consume focus sessions with a project tag)
-- **bills** — recurring bills (expenses plus a repeat rule)
-- **chess** — chess study log (openings reviewed, games annotated)
+`chess` shipped as a full puzzle-training module (see `js/registry.js`) — no longer a stub. `hours` and `bills` were stubbed, then removed entirely (not registered, no `modules/hours`/`modules/bills` folders) since nothing ever built on them. If either comes back, it's a new module, not an old stub to fill in.
 
 ---
 

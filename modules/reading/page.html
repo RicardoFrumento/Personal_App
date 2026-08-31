@@ -31,7 +31,10 @@
     <div class="bottom-bar">
       <div class="card">
         <input id="title-input" type="text" placeholder="Title" />
-        <input id="author-input" type="text" placeholder="Author (optional)" />
+        <div class="field-row">
+          <input id="author-input" type="text" placeholder="Author (optional)" />
+          <input id="pages-input" type="number" inputmode="numeric" placeholder="Pages (optional)" class="field-narrow" />
+        </div>
         <button id="add-btn" class="btn-primary btn-block">Start reading</button>
       </div>
     </div>
@@ -41,6 +44,7 @@
     import { list, add, update, remove } from '../../js/store.js';
     import { el } from '../../js/ui.js';
     import { nowISO, formatLocalDate } from '../../js/dates.js';
+    import { logProgress } from './module.js';
 
     const COL = 'reading';
     let activeTab = 'reading';
@@ -70,9 +74,19 @@
       }
     }
 
+    function percentDone(book) {
+      if (!book.pages || !book.currentPage) return null;
+      return Math.min(100, Math.round((book.currentPage / book.pages) * 100));
+    }
+
     function renderBook(book) {
       const noteCount = (book.notes || []).length;
-      const metaParts = [book.author, noteCount ? `${noteCount} note${noteCount === 1 ? '' : 's'}` : null].filter(Boolean);
+      const pct = percentDone(book);
+      const metaParts = [
+        book.author,
+        pct != null ? `${pct}%` : null,
+        noteCount ? `${noteCount} note${noteCount === 1 ? '' : 's'}` : null,
+      ].filter(Boolean);
 
       const header = el('div', {
         class: 'list-item',
@@ -116,6 +130,27 @@
         onclick: () => setStatus(book, book.status === 'done' ? 'reading' : 'done'),
       }, book.status === 'done' ? 'Back to reading' : 'Mark as done');
 
+      const pagesInput = el('input', { type: 'number', inputmode: 'numeric', placeholder: 'Total pages' });
+      pagesInput.value = book.pages || '';
+      pagesInput.addEventListener('change', async () => {
+        const pages = Number(pagesInput.value);
+        await update(COL, book.id, { pages: pages > 0 ? pages : undefined });
+        render();
+      });
+
+      const currentPageLabel = el('p', { class: 'tile-today' }, `Page ${book.currentPage || 0}${book.pages ? ` / ${book.pages}` : ''}`);
+      const logInput = el('input', { type: 'number', inputmode: 'numeric', placeholder: 'Pages just read' });
+      const logBtn = el('button', {
+        class: 'btn-block',
+        onclick: async () => {
+          const n = Number(logInput.value);
+          if (!n || n <= 0) return;
+          await logProgress(book, Math.round(n));
+          logInput.value = '';
+          render();
+        },
+      }, 'Log progress');
+
       const notes = (book.notes || []).slice().sort((a, b) => b.ts.localeCompare(a.ts));
       const notesListEl = el('div', { class: 'list' }, notes.map((n) =>
         el('div', { class: 'list-item' }, [
@@ -152,6 +187,10 @@
 
       return el('div', { class: 'card' }, [
         statusBtn,
+        currentPageLabel,
+        pagesInput,
+        logInput,
+        logBtn,
         el('h2', {}, 'Notes'),
         notesListEl,
         noteInput,
@@ -171,17 +210,22 @@
     document.getElementById('add-btn').addEventListener('click', async () => {
       const titleInput = document.getElementById('title-input');
       const authorInput = document.getElementById('author-input');
+      const pagesInput = document.getElementById('pages-input');
       const title = titleInput.value.trim();
       if (!title) return;
+      const pages = Number(pagesInput.value);
       await add(COL, {
         title,
         author: authorInput.value.trim() || undefined,
+        pages: pages > 0 ? pages : undefined,
+        currentPage: 0,
         status: 'reading',
         startedAt: nowISO(),
         notes: [],
       });
       titleInput.value = '';
       authorInput.value = '';
+      pagesInput.value = '';
       activeTab = 'reading';
       render();
     });

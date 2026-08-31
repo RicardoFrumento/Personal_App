@@ -1,5 +1,5 @@
 import { list, add, update } from '../../js/store.js';
-import { localDateKey, nowISO, parseLocalDateInput } from '../../js/dates.js';
+import { localDateKey, nowISO, groupByLocalDay, parseLocalDateInput } from '../../js/dates.js';
 
 // col:chores holds chore *definitions* — one mutable record per chore,
 // updated in place as it's completed and rescheduled (matches the shape in
@@ -93,11 +93,7 @@ async function history(from, to) {
     .sort((a, b) => b.ts.localeCompare(a.ts))
     .map((c) => ({ ts: c.ts, primary: c.title, secondary: 'Completed' }));
 
-  const byDay = new Map();
-  for (const c of completions) {
-    const key = localDateKey(c.ts);
-    byDay.set(key, (byDay.get(key) || 0) + 1);
-  }
+  const byDay = groupByLocalDay(completions);
   const days = [...byDay.keys()].sort();
   const points = days.map((day) => ({ x: parseLocalDateInput(day), y: byDay.get(day) }));
 

@@ -22,6 +22,7 @@
     </div>
 
     <input id="search-input" type="search" placeholder="Search entries" />
+    <div id="tag-chips" class="toggle-grid"></div>
 
     <div id="list" class="list"></div>
 
@@ -42,6 +43,7 @@
 
     const COL = 'journal';
     let query = '';
+    let activeTag = null;
     let expandedId = null;
 
     function parseTags(text) {
@@ -56,14 +58,34 @@
       return haystack.includes(q.toLowerCase());
     }
 
+    function renderTagChips(entries) {
+      const chipsEl = document.getElementById('tag-chips');
+      chipsEl.innerHTML = '';
+      const tags = [...new Set(entries.flatMap((e) => e.tags || []))].sort();
+      if (activeTag && !tags.includes(activeTag)) activeTag = null;
+      for (const tag of tags) {
+        const btn = el('button', {
+          type: 'button',
+          class: `toggle-chip${activeTag === tag ? ' active' : ''}`,
+          onclick: () => {
+            activeTag = activeTag === tag ? null : tag;
+            render();
+          },
+        }, tag);
+        chipsEl.append(btn);
+      }
+    }
+
     async function render() {
       const entries = (await list(COL)).slice().sort((a, b) => b.ts.localeCompare(a.ts));
-      const filtered = query ? entries.filter((e) => matchesQuery(e, query)) : entries;
+      renderTagChips(entries);
+      let filtered = query ? entries.filter((e) => matchesQuery(e, query)) : entries;
+      if (activeTag) filtered = filtered.filter((e) => e.tags?.includes(activeTag));
 
       const listEl = document.getElementById('list');
       listEl.innerHTML = '';
       if (filtered.length === 0) {
-        listEl.append(el('p', { class: 'empty-state' }, query ? 'No matches.' : 'No entries yet.'));
+        listEl.append(el('p', { class: 'empty-state' }, query || activeTag ? 'No matches.' : 'No entries yet.'));
         return;
       }
       for (const entry of filtered) {

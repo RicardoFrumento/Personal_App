@@ -115,6 +115,36 @@ export function rangeForPreset(preset, customFrom, customTo) {
   }
 }
 
+// Sum records into one number per local day: Map<"YYYY-MM-DD", number>,
+// insertion-ordered by first occurrence (sort the keys yourself for a
+// chronological list). `valueFn` defaults to a plain count per record.
+export function groupByLocalDay(records, valueFn = () => 1) {
+  const byDay = new Map();
+  for (const r of records) {
+    const key = localDateKey(r.ts);
+    byDay.set(key, (byDay.get(key) || 0) + valueFn(r));
+  }
+  return byDay;
+}
+
+// Length of the current run of qualifying days, counting back from today.
+// `qualifyingDayKeys` is a Set of "YYYY-MM-DD" local-day keys (e.g. the keys
+// of a groupByLocalDay() map that met some threshold). If today doesn't
+// qualify yet, counting starts from yesterday instead — so a streak doesn't
+// visibly drop to 0 before today is over.
+export function currentStreak(qualifyingDayKeys) {
+  let cursor = new Date();
+  if (!qualifyingDayKeys.has(localDateKey(cursor.toISOString()))) {
+    cursor = addDays(cursor, -1);
+  }
+  let streak = 0;
+  while (qualifyingDayKeys.has(localDateKey(cursor.toISOString()))) {
+    streak += 1;
+    cursor = addDays(cursor, -1);
+  }
+  return streak;
+}
+
 export function formatLocalDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, {
     year: 'numeric',

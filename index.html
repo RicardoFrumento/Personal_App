@@ -40,7 +40,7 @@
 
   <script type="module">
     import modules from './js/registry.js';
-    import { init as initStore } from './js/store.js';
+    import { init as initStore, getMeta } from './js/store.js';
     import { el, showBanner } from './js/ui.js';
     // mood has no `path` and isn't in the registry (see modules/mood/module.js),
     // so importing it directly here doesn't break the "registry owns modules" rule.
@@ -89,8 +89,29 @@
         if (!ok && navigator.storage.persist) ok = await navigator.storage.persist();
         if (!ok) {
           showBanner('Add this app to your Home Screen to protect your data.');
+          return false;
         }
       }
+      return true;
+    }
+
+    const BACKUP_STALE_DAYS = 14;
+
+    // Only checked if the persistence banner above isn't already showing —
+    // showBanner replaces whatever banner is there, so the more urgent one wins.
+    async function checkBackupStaleness() {
+      const [lastExportAt, firstBootAt] = await Promise.all([
+        getMeta('lastExportAt', null),
+        getMeta('firstBootAt', null),
+      ]);
+      const since = lastExportAt || firstBootAt;
+      if (!since) return;
+      const days = Math.floor((Date.now() - new Date(since).getTime()) / 86400000);
+      if (days < BACKUP_STALE_DAYS) return;
+      const message = lastExportAt
+        ? `It's been ${days} days since your last backup.`
+        : `You haven't backed up yet — it's been ${days} days.`;
+      showBanner(message, { actionLabel: 'Settings', onAction: () => { location.href = './settings.html'; } });
     }
 
     async function registerServiceWorker() {
@@ -106,7 +127,8 @@
     await initStore();
     await renderMoodRow();
     await renderTiles();
-    await checkPersistence();
+    const persistOk = await checkPersistence();
+    if (persistOk) await checkBackupStaleness();
     registerServiceWorker();
   </script>
 </body>

@@ -1,5 +1,5 @@
 import { list, getMeta, setMeta, getSettings } from '../../js/store.js';
-import { rangeForPreset, localDateKey, parseLocalDateInput } from '../../js/dates.js';
+import { rangeForPreset, groupByLocalDay, currentStreak, parseLocalDateInput } from '../../js/dates.js';
 
 export const COL = 'lang';
 
@@ -66,16 +66,24 @@ export async function setLangCards(lang, cards) {
   await setMeta('langCards', { ...all, [lang]: cards });
 }
 
+async function langStreak(lang, allRecords) {
+  const byDay = groupByLocalDay(allRecords.filter((r) => r.lang === lang));
+  return currentStreak(new Set(byDay.keys()));
+}
+
 async function today() {
   const activeLangs = await getActiveLanguages();
   const { from, to } = rangeForPreset('today');
-  const reviewsToday = await list(COL, { from, to });
+  const [reviewsToday, allRecords] = await Promise.all([list(COL, { from, to }), list(COL)]);
 
-  const parts = activeLangs.map((lang) => {
+  const parts = await Promise.all(activeLangs.map(async (lang) => {
     const count = reviewsToday.filter((r) => r.lang === lang).length;
     const label = lang.toUpperCase();
-    return count >= SESSION_SIZE ? `${label} done` : `${label} ${count}/${SESSION_SIZE}`;
-  });
+    const streak = await langStreak(lang, allRecords);
+    const streakStr = streak > 0 ? ` 🔥${streak}` : '';
+    const progress = count >= SESSION_SIZE ? 'done' : `${count}/${SESSION_SIZE}`;
+    return `${label} ${progress}${streakStr}`;
+  }));
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
@@ -140,11 +148,7 @@ async function history(from, to) {
   for (const lang of activeLangs) {
     const langRecords = records.filter((r) => r.lang === lang);
     if (langRecords.length === 0) continue;
-    const byDay = new Map();
-    for (const r of langRecords) {
-      const key = localDateKey(r.ts);
-      byDay.set(key, (byDay.get(key) || 0) + 1);
-    }
+    const byDay = groupByLocalDay(langRecords);
     const days = [...byDay.keys()].sort();
     const points = days.map((day) => ({ x: parseLocalDateInput(day), y: byDay.get(day) }));
     series.push({ label: LANGUAGES[lang].name, points });

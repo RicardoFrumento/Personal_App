@@ -45,6 +45,12 @@ export async function confirmDialog(message) {
   return window.confirm(message);
 }
 
+// Returns the trimmed input, or null if cancelled / left blank.
+export async function promptDialog(message, defaultValue = '') {
+  const value = window.prompt(message, defaultValue);
+  return value?.trim() || null;
+}
+
 export function formatBytes(n) {
   if (!Number.isFinite(n)) return '—';
   const units = ['B', 'KB', 'MB', 'GB'];

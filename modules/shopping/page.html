@@ -14,8 +14,17 @@
   <div class="page">
     <div id="banner-root"></div>
     <div>
-      <a class="back-link" href="../../index.html">← Home</a>
+      <div class="page-header-row">
+        <a class="back-link" href="../../index.html">← Home</a>
+        <a class="history-link" href="../../history.html?module=shopping">History →</a>
+      </div>
       <h1>Shopping</h1>
+    </div>
+
+    <div class="tabs" id="list-tabs"></div>
+    <div class="row">
+      <button id="rename-list-btn" class="icon-btn" aria-label="Rename list">✎</button>
+      <button id="delete-list-btn" class="icon-btn" aria-label="Delete list">🗑</button>
     </div>
 
     <div id="list" class="list"></div>
@@ -35,13 +44,56 @@
 
   <script type="module">
     import { list, add, update, remove } from '../../js/store.js';
-    import { el } from '../../js/ui.js';
+    import { el, promptDialog, confirmDialog, showBanner } from '../../js/ui.js';
+    import { nowISO } from '../../js/dates.js';
+    import { getLists, addList, renameList, deleteList, DEFAULT_LIST } from './module.js';
 
     const COL = 'shopping';
+    const ACTIVE_LIST_KEY = 'shopping:activeList';
     const listEl = document.getElementById('list');
+    let activeList = localStorage.getItem(ACTIVE_LIST_KEY) || DEFAULT_LIST;
+
+    function setActiveList(name) {
+      activeList = name;
+      localStorage.setItem(ACTIVE_LIST_KEY, name);
+    }
+
+    async function renderTabs() {
+      const lists = await getLists();
+      if (!lists.includes(activeList)) setActiveList(lists[0]);
+
+      const tabsEl = document.getElementById('list-tabs');
+      tabsEl.innerHTML = '';
+      for (const name of lists) {
+        const btn = el('button', {
+          class: `tab${name === activeList ? ' active' : ''}`,
+          onclick: () => {
+            setActiveList(name);
+            render();
+          },
+        }, name);
+        tabsEl.append(btn);
+      }
+      tabsEl.append(
+        el('button', {
+          class: 'tab',
+          'aria-label': 'New list',
+          onclick: async () => {
+            const name = await promptDialog('New list name');
+            if (!name) return;
+            await addList(name);
+            setActiveList(name);
+            render();
+          },
+        }, '+')
+      );
+
+      document.getElementById('delete-list-btn').hidden = lists.length <= 1;
+    }
 
     async function render() {
-      const items = await list(COL);
+      await renderTabs();
+      const items = (await list(COL)).filter((i) => i.list === activeList);
       listEl.innerHTML = '';
       if (items.length === 0) {
         listEl.append(el('p', { class: 'empty-state' }, 'List is empty.'));
@@ -58,7 +110,10 @@
       const checkbox = el('input', {
         type: 'checkbox',
         onchange: async () => {
-          await update(COL, item.id, { checked: checkbox.checked });
+          await update(COL, item.id, {
+            checked: checkbox.checked,
+            checkedAt: checkbox.checked ? nowISO() : undefined,
+          });
           render();
         },
       });
@@ -94,6 +149,7 @@
         quantity: qtyInput.value.trim() || undefined,
         category: categoryInput.value.trim() || undefined,
         checked: false,
+        list: activeList,
       });
       nameInput.value = '';
       qtyInput.value = '';
@@ -103,10 +159,31 @@
     });
 
     document.getElementById('clear-btn').addEventListener('click', async () => {
-      const items = await list(COL);
-      for (const item of items.filter((i) => i.checked)) {
+      const items = (await list(COL)).filter((i) => i.list === activeList && i.checked);
+      for (const item of items) {
         await remove(COL, item.id);
       }
+      render();
+    });
+
+    document.getElementById('rename-list-btn').addEventListener('click', async () => {
+      const name = await promptDialog('Rename list', activeList);
+      if (!name || name === activeList) return;
+      await renameList(activeList, name);
+      setActiveList(name);
+      render();
+    });
+
+    document.getElementById('delete-list-btn').addEventListener('click', async () => {
+      const ok = await confirmDialog(`Delete "${activeList}" and everything on it?`);
+      if (!ok) return;
+      const deleted = await deleteList(activeList);
+      if (!deleted) {
+        showBanner('Can’t delete the only list.');
+        return;
+      }
+      const lists = await getLists();
+      setActiveList(lists[0]);
       render();
     });
 

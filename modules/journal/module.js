@@ -1,12 +1,20 @@
 import { list } from '../../js/store.js';
-import { rangeForPreset, formatLocalDate } from '../../js/dates.js';
+import { rangeForPreset, formatLocalDate, groupByLocalDay, currentStreak } from '../../js/dates.js';
 
 const COL = 'journal';
+
+async function daysStreak() {
+  const allEntries = await list(COL);
+  const byDay = groupByLocalDay(allEntries);
+  return currentStreak(new Set(byDay.keys()));
+}
 
 async function today() {
   const { from, to } = rangeForPreset('today');
   const entries = await list(COL, { from, to });
-  return entries.length > 0 ? 'Written today' : null;
+  if (entries.length === 0) return null;
+  const streak = await daysStreak();
+  return streak > 0 ? `Written today · 🔥${streak}` : 'Written today';
 }
 
 async function report(from, to) {
@@ -29,6 +37,28 @@ async function history(from, to) {
   return { rows };
 }
 
+async function highlights(from, to) {
+  const entries = await list(COL, { from, to });
+  if (entries.length === 0) return [];
+
+  const byDay = groupByLocalDay(entries);
+  const wordCounts = entries.map((e) => e.text.trim().split(/\s+/).filter(Boolean).length);
+  const totalWords = wordCounts.reduce((sum, n) => sum + n, 0);
+
+  const tagCounts = new Map();
+  for (const e of entries) {
+    for (const tag of e.tags || []) tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+  }
+  const topTag = [...tagCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+
+  const result = [
+    { label: 'Entries written', value: String(entries.length), detail: `${byDay.size} days` },
+    { label: 'Words written', value: String(totalWords), detail: `avg ${Math.round(totalWords / entries.length)}/entry` },
+  ];
+  if (topTag) result.push({ label: 'Most used tag', value: topTag[0], detail: `${topTag[1]}×` });
+  return result;
+}
+
 export default {
   id: 'journal',
   title: 'Journal',
@@ -37,4 +67,5 @@ export default {
   today,
   report,
   history,
+  highlights,
 };

@@ -4,7 +4,7 @@
 
 import { createStore, get, set, del, keys } from './vendor/idb-keyval.js';
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 const SCHEMA_KEY = 'meta:schemaVersion';
 const SETTINGS_KEY = 'meta:settings';
@@ -57,12 +57,28 @@ const migrations = {
       await del(frenchCardsKey, store);
     }
   },
+
+  3: async (store) => {
+    // Shopping gains multiple named lists. Every existing item belongs to
+    // one implicit list — name it 'Shopping' (the module's own title) so it
+    // shows up as a real tab instead of silently vanishing behind `undefined`.
+    const shoppingKey = colKey('shopping');
+    const items = await get(shoppingKey, store);
+    if (items) {
+      const migrated = items.map((r) => (r.list ? r : { ...r, list: 'Shopping' }));
+      await set(shoppingKey, migrated, store);
+    }
+    const listsKey = 'meta:shoppingLists';
+    const lists = await get(listsKey, store);
+    if (!lists) await set(listsKey, ['Shopping'], store);
+  },
 };
 
 export async function init() {
   let version = await get(SCHEMA_KEY, dbStore);
   if (version === undefined) {
     await set(SCHEMA_KEY, CURRENT_SCHEMA_VERSION, dbStore);
+    await set('meta:firstBootAt', new Date().toISOString(), dbStore);
     return;
   }
   while (version < CURRENT_SCHEMA_VERSION) {
@@ -70,6 +86,11 @@ export async function init() {
     if (migrate) await migrate(dbStore);
     version += 1;
     await set(SCHEMA_KEY, version, dbStore);
+  }
+  // Backfill for installs that predate the backup-staleness reminder (see
+  // index.html) — without a real first-boot timestamp, start its clock now.
+  if ((await get('meta:firstBootAt', dbStore)) === undefined) {
+    await set('meta:firstBootAt', new Date().toISOString(), dbStore);
   }
 }
 
@@ -91,6 +112,20 @@ export async function add(col, rec) {
   records.push(full);
   await set(colKey(col), records, dbStore);
   return full;
+}
+
+// Batched add: one array read + one write for the whole set, instead of one
+// round trip per record (what a loop of add() calls would do). Records that
+// already carry an id/ts (e.g. a merge-import) keep them.
+export async function addMany(col, recs) {
+  const records = (await get(colKey(col), dbStore)) || [];
+  const added = recs.map((rec) => ({
+    ...rec,
+    id: rec.id || crypto.randomUUID(),
+    ts: rec.ts || new Date().toISOString(),
+  }));
+  await set(colKey(col), [...records, ...added], dbStore);
+  return added;
 }
 
 export async function update(col, id, patch) {

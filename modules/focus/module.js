@@ -1,5 +1,5 @@
 import { list } from '../../js/store.js';
-import { rangeForPreset, localDateKey, parseLocalDateInput } from '../../js/dates.js';
+import { rangeForPreset, groupByLocalDay, currentStreak, parseLocalDateInput } from '../../js/dates.js';
 
 const COL = 'focus';
 
@@ -11,12 +11,20 @@ function formatHoursMinutes(totalMinutes) {
   return `${h}h${m}`;
 }
 
+async function daysStreak() {
+  const allSessions = await list(COL);
+  const byDay = groupByLocalDay(allSessions);
+  return currentStreak(new Set(byDay.keys()));
+}
+
 async function today() {
   const { from, to } = rangeForPreset('today');
   const sessions = await list(COL, { from, to });
   if (sessions.length === 0) return null;
   const totalMinutes = sessions.reduce((sum, s) => sum + s.durationMin, 0);
-  return `${sessions.length} session${sessions.length === 1 ? '' : 's'} · ${formatHoursMinutes(totalMinutes)}`;
+  const streak = await daysStreak();
+  const streakStr = streak > 0 ? ` · 🔥${streak}` : '';
+  return `${sessions.length} session${sessions.length === 1 ? '' : 's'} · ${formatHoursMinutes(totalMinutes)}${streakStr}`;
 }
 
 async function report(from, to) {
@@ -34,11 +42,7 @@ async function history(from, to) {
     .sort((a, b) => b.ts.localeCompare(a.ts))
     .map((s) => ({ ts: s.ts, primary: formatHoursMinutes(s.durationMin), secondary: s.tag || '' }));
 
-  const byDay = new Map();
-  for (const s of sessions) {
-    const key = localDateKey(s.ts);
-    byDay.set(key, (byDay.get(key) || 0) + s.durationMin);
-  }
+  const byDay = groupByLocalDay(sessions, (s) => s.durationMin);
   const days = [...byDay.keys()].sort();
   const points = days.map((day) => ({ x: parseLocalDateInput(day), y: byDay.get(day) }));
 

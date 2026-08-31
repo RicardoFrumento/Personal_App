@@ -1,5 +1,5 @@
 import { list, getSettings } from '../../js/store.js';
-import { rangeForPreset, localDateKey, parseLocalDateInput } from '../../js/dates.js';
+import { rangeForPreset, groupByLocalDay, currentStreak, parseLocalDateInput } from '../../js/dates.js';
 
 const COL = 'water';
 export const DEFAULT_GOAL_ML = 3500;
@@ -13,24 +13,30 @@ export function litersLabel(ml) {
   return (ml / 1000).toFixed(1);
 }
 
+async function goalStreak() {
+  const goal = await goalMl();
+  const allEntries = await list(COL);
+  const byDay = groupByLocalDay(allEntries, (e) => e.amountMl);
+  const qualifying = new Set([...byDay.entries()].filter(([, total]) => total >= goal).map(([day]) => day));
+  return currentStreak(qualifying);
+}
+
 async function today() {
   const goal = await goalMl();
   const { from, to } = rangeForPreset('today');
   const entries = await list(COL, { from, to });
   if (entries.length === 0) return null;
   const total = entries.reduce((sum, e) => sum + e.amountMl, 0);
-  return `${litersLabel(total)} / ${litersLabel(goal)} L`;
+  const streak = await goalStreak();
+  const streakStr = streak > 0 ? ` · 🔥${streak}` : '';
+  return `${litersLabel(total)} / ${litersLabel(goal)} L${streakStr}`;
 }
 
 async function report(from, to) {
   const goal = await goalMl();
   const entries = await list(COL, { from, to });
   if (entries.length === 0) return '';
-  const byDay = new Map();
-  for (const e of entries) {
-    const key = localDateKey(e.ts);
-    byDay.set(key, (byDay.get(key) || 0) + e.amountMl);
-  }
+  const byDay = groupByLocalDay(entries, (e) => e.amountMl);
   const days = [...byDay.keys()].sort();
   const lines = days.map((day) => {
     const total = byDay.get(day);
@@ -43,11 +49,7 @@ async function report(from, to) {
 async function history(from, to) {
   const goal = await goalMl();
   const entries = await list(COL, { from, to });
-  const byDay = new Map();
-  for (const e of entries) {
-    const key = localDateKey(e.ts);
-    byDay.set(key, (byDay.get(key) || 0) + e.amountMl);
-  }
+  const byDay = groupByLocalDay(entries, (e) => e.amountMl);
   const days = [...byDay.keys()].sort();
 
   const rows = days
@@ -75,11 +77,7 @@ async function highlights(from, to) {
   const entries = await list(COL, { from, to });
   if (entries.length === 0) return [];
 
-  const byDay = new Map();
-  for (const e of entries) {
-    const key = localDateKey(e.ts);
-    byDay.set(key, (byDay.get(key) || 0) + e.amountMl);
-  }
+  const byDay = groupByLocalDay(entries, (e) => e.amountMl);
   const days = [...byDay.values()];
   const metCount = days.filter((v) => v >= goal).length;
   const avg = Math.round(days.reduce((sum, v) => sum + v, 0) / days.length);
