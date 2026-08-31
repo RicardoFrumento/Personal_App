@@ -14,9 +14,9 @@ export function formatDuration(ms) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-export function createTimer(key, { onTick, onComplete } = {}) {
+export function createTimer(key, { onTick, onComplete, sound = true } = {}) {
   const storageKey = STORAGE_PREFIX + key;
-  const audioEl = new Audio(BEEP_DATA_URI);
+  const audioEl = sound ? new Audio(BEEP_DATA_URI) : null;
   let intervalId = null;
   let wakeLock = null;
 
@@ -78,8 +78,10 @@ export function createTimer(key, { onTick, onComplete } = {}) {
     writeState(null);
     stopInterval();
     releaseWakeLock();
-    audioEl.currentTime = 0;
-    audioEl.play().catch(() => {});
+    if (audioEl) {
+      audioEl.currentTime = 0;
+      audioEl.play().catch(() => {});
+    }
     onComplete?.();
   }
 
@@ -92,13 +94,15 @@ export function createTimer(key, { onTick, onComplete } = {}) {
   // Must be called directly from a user-gesture handler (e.g. a click) so
   // the play()/pause() round trip unlocks audio playback on iOS Safari.
   async function start(durationMs) {
-    try {
-      audioEl.currentTime = 0;
-      await audioEl.play();
-      audioEl.pause();
-      audioEl.currentTime = 0;
-    } catch {
-      // unlock best-effort; playback at completion may still fail on iOS
+    if (audioEl) {
+      try {
+        audioEl.currentTime = 0;
+        await audioEl.play();
+        audioEl.pause();
+        audioEl.currentTime = 0;
+      } catch {
+        // unlock best-effort; playback at completion may still fail on iOS
+      }
     }
     writeState({ startedAt: Date.now(), durationMs });
     await requestWakeLock();

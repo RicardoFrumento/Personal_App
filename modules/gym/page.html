@@ -49,6 +49,7 @@
     let restTimeEl = null;
 
     const restTimer = createTimer('gym-rest', {
+      sound: false,
       onTick: (ms) => {
         if (restTimeEl) restTimeEl.textContent = formatDuration(ms);
       },
