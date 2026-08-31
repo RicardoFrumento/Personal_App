@@ -46,10 +46,6 @@
     import { list, init as initStore } from './js/store.js';
     import { renderChart } from './js/chart.js';
     import { el } from './js/ui.js';
-    // expenses IS a registry module. Its currency-net screen below needs a
-    // shape highlights() doesn't produce, so it's built by hand from these
-    // instead — the registry loop skips 'expenses' to avoid rendering it twice.
-    import { totalsByCurrency, formatNet } from './modules/expenses/module.js';
     import {
       startOfLocalMonth, endOfLocalMonth, addMonths, monthLabel,
       startOfLocalYear, endOfLocalYear, addYears, yearLabel,
@@ -83,7 +79,6 @@
       const result = [];
 
       for (const mod of modules) {
-        if (mod.id === 'expenses') continue; // has its own hardcoded "Money" screen below
         if (typeof mod.highlights !== 'function') continue;
         const items = await mod.highlights(from, to);
         if (items && items.length > 0) {
@@ -117,17 +112,6 @@
             ...finished.map((b) => highlightBlock({ value: b.title, label: b.author || '', detail: '' })),
           ])
         );
-      }
-
-      const expenseEntries = await list('expenses', { from, to });
-      if (expenseEntries.length > 0) {
-        const totals = totalsByCurrency(expenseEntries);
-        const netBlocks = Object.entries(totals).map(([currency, t]) =>
-          highlightBlock({ value: formatNet(t.net, currency), label: `${currency} net`, detail: '' })
-        );
-        if (netBlocks.length > 0) {
-          result.push(el('div', { class: 'review-screen' }, [el('h2', {}, '💰 Money'), ...netBlocks]));
-        }
       }
 
       const moodHistory = await moodModule.history(from, to);

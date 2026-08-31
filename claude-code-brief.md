@@ -112,7 +112,7 @@ Used by both the focus timer and the gym rest timer.
 
 ---
 
-## Modules to build now (7)
+## Modules to build now (6)
 
 **water** — quick-add buttons (200 / 350 / 500 ml) plus custom. Daily total against a goal set in settings. Streak of goal-met days. `today()` → `1.4 / 2.5 L`.
 
@@ -128,8 +128,6 @@ Used by both the focus timer and the gym rest timer.
 - Session: start from a template or empty; log each set `{ts, sessionId, exerciseId, weight, unit, reps}`; completing a set auto-starts the rest timer; show the same exercise's last session inline while logging.
 - History: past sessions, per-exercise personal records, volume over time.
 - Everything derives from the flat sets array — do not maintain denormalised totals.
-
-**expenses** — records `{amount, currency: 'BRL' | 'USD', category, note, ts}`. Never convert on write. Show BRL and USD as two separate ledgers with their own totals. A combined total appears only if I've entered a manual rate in settings, and must be labelled approximate. Monthly view with category breakdown.
 
 **reading** — books `{title, author, status: 'want' | 'reading' | 'done', pages, currentPage, rating, startedAt, finishedAt, notes}`. `today()` → current book and percent progress.
 
@@ -162,7 +160,7 @@ Define the descriptor and the collection key, register them, render a "Not built
 
 1. Shell: `index.html`, `manifest.json`, `sw.js`, icons, `store.js`, `dates.js`, settings page, export/import, persist check. **Stop here and let me verify the install on my iPhone before continuing.**
 2. shopping, water, reading
-3. journal, expenses
+3. journal
 4. `timer.js`, then focus, then gym
 5. report.html
 6. the three stubs

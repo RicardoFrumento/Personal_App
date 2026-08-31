@@ -1067,8 +1067,3 @@ button:disabled,
 .trainer-next .chord-diagram {
   width: 56px;
 }
-
-/* Income entries in the expenses transaction list */
-.amount-income {
-  color: var(--accent);
-}
