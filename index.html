@@ -42,6 +42,8 @@
     import modules from './js/registry.js';
     import { init as initStore } from './js/store.js';
     import { el, showBanner } from './js/ui.js';
+    // mood has no `path` and isn't in the registry (see modules/mood/module.js),
+    // so importing it directly here doesn't break the "registry owns modules" rule.
     import { LEVELS, todaysEntry, logMood } from './modules/mood/module.js';
 
     async function renderMoodRow() {

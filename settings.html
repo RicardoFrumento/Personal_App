@@ -286,9 +286,8 @@
           }
         }
       }
-      if (pendingImport.settings) {
-        await updateSettings(pendingImport.settings);
-      }
+      // Merge only adds new records — it must not also silently overwrite
+      // current settings (water goal, FX rate, ...) the way replace-all does.
       document.getElementById('import-status').textContent = 'Import complete. Data merged.';
       showBanner('Backup merged.');
       await renderStorageInfo();

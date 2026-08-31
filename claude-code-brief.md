@@ -54,12 +54,19 @@ export default {
   title: 'Gym',
   icon: '🏋️',
   path: './modules/gym/page.html',
-  async today() { },          // short string for the home tile, or null
-  async report(from, to) { }  // markdown section string, or '' if no data
+  async today() { },              // short string for the home tile, or null
+  async report(from, to) { },     // markdown section string, or '' if no data
+  async highlights(from, to) { }  // optional: array of { value, label, detail? }
+                                   // for a review.html screen; omit entirely
+                                   // if the module has nothing worth a screen
 }
 ```
 
+`highlights()` is optional — only add it if review.html should get a dedicated screen for this module. review.html's generic loop already skips any module without one.
+
 Adding a module later must mean writing one folder and one registry line — nothing else changes.
+
+A module can also export a `history(from, to)` function returning `{ chart?, rows }` for a detail view (see `mood` and `history.html`) — this is separate from `report()`/`highlights()` and not every module needs it.
 
 ## Storage
 
